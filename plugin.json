@@ -1,0 +1,12 @@
+{
+  "name": "antigravity-icon-kit",
+  "displayName": "Antigravity Icon Kit",
+  "version": "0.1.0",
+  "description": "Customize macOS app icons for Google Antigravity and multi-profile launchers so custom colors survive app updates with zero background processes.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Change my Antigravity macOS icon to midnight blue and keep it after updates",
+    "Create a custom-colored launcher for my work Antigravity profile",
+    "Recolor my existing Antigravity launcher to forest green"
+  ]
+}

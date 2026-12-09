@@ -1,0 +1,7 @@
+.DS_Store
+build/
+dist/
+*.o
+*.icns
+*.png
+!assets/*.png
