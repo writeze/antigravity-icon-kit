@@ -22,6 +22,9 @@ Usage:
   agy-icon reset <App.app>
       Remove the custom Icon\r override from an .app bundle.
 
+  agy-icon doctor
+      Check macOS environment, clang, Antigravity.app, and ParaGravity availability.
+
   agy-icon presets
       List built-in color presets.
 
@@ -72,6 +75,16 @@ real_home() {
   local h
   h="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
   echo "${h:-$HOME}"
+}
+
+detect_host_app() {
+  if [[ -d "/Applications/Antigravity.app" ]]; then
+    echo "/Applications/Antigravity.app"
+  elif [[ -d "$(real_home)/Applications/Antigravity.app" ]]; then
+    echo "$(real_home)/Applications/Antigravity.app"
+  else
+    echo "/Applications/Antigravity.app"
+  fi
 }
 
 ensure_clang() {
@@ -424,7 +437,8 @@ cmd_create() {
   local profile=""
   local app_name=""
   local out_dir="/Applications"
-  local host_app="/Applications/Antigravity.app"
+  local host_app
+  host_app="$(detect_host_app)"
   local runtime_root=""
   local custom_glyph=""
 
@@ -584,8 +598,9 @@ cmd_recolor() {
 
 cmd_apply() {
   local color_arg=""
-  local target_app="/Applications/Antigravity.app"
-  local host_app="/Applications/Antigravity.app"
+  local host_app
+  host_app="$(detect_host_app)"
+  local target_app="$host_app"
   local custom_glyph=""
 
   while [[ $# -gt 0 ]]; do
@@ -641,6 +656,31 @@ cmd_reset() {
   echo "Reset custom icon for $target_app"
 }
 
+cmd_doctor() {
+  local rh host_app pgrav
+  rh="$(real_home)"
+  host_app="$(detect_host_app)"
+  pgrav="$rh/.local/bin/pgrav"
+  echo "macOS:       $(/usr/bin/sw_vers -productVersion 2>/dev/null || echo unknown) ($(/usr/bin/uname -m))"
+  if command -v clang >/dev/null 2>&1; then
+    echo "clang:       $(command -v clang)"
+  else
+    echo "clang:       MISSING (run: xcode-select --install)"
+  fi
+  if [[ -d "$host_app" ]]; then
+    local ver
+    ver="$(/usr/bin/defaults read "$host_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo unknown)"
+    echo "Antigravity: $host_app (v$ver)"
+  else
+    echo "Antigravity: NOT FOUND at $host_app"
+  fi
+  if [[ -x "$pgrav" ]]; then
+    echo "ParaGravity: $pgrav (profile mode available)"
+  else
+    echo "ParaGravity: not installed (single-instance mode available)"
+  fi
+}
+
 main() {
   local cmd="${1:-}"
   if [[ -z "$cmd" || "$cmd" == "-h" || "$cmd" == "--help" ]]; then
@@ -653,6 +693,7 @@ main() {
     recolor) cmd_recolor "$@" ;;
     apply)   cmd_apply "$@" ;;
     reset)   cmd_reset "$@" ;;
+    doctor)  cmd_doctor ;;
     presets) cmd_presets ;;
     *)
       echo "Unknown command: $cmd" >&2

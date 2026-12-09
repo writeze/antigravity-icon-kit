@@ -62,12 +62,31 @@ static int extractMark(const char *appPath, const char *outPngPath) {
         return 1;
     }
 
-    NSImage *img = [bundle imageForResource:@"AppIcon_Assets/antigravity_mark"];
-    if (!img) {
-        img = [bundle imageForResource:@"antigravity_mark"];
+    NSArray<NSString *> *candidates = @[
+        @"AppIcon_Assets/antigravity_mark",
+        @"antigravity_mark",
+        @"AppIcon_Assets/Mark",
+        @"AppIcon_Assets/Logo"
+    ];
+    NSImage *img = nil;
+    BOOL fromOpaqueFallback = NO;
+    for (NSString *name in candidates) {
+        img = [bundle imageForResource:name];
+        if (img) break;
     }
     if (!img) {
-        fprintf(stderr, "Could not find transparent mark asset in %s\n", appPath);
+        // Forward-compatible fallback if a future release renames Assets.car layers
+        NSString *icnsName = [[bundle infoDictionary] objectForKey:@"CFBundleIconFile"];
+        if (icnsName.length > 0) {
+            img = [bundle imageForResource:icnsName];
+        }
+        if (!img) {
+            img = [[NSWorkspace sharedWorkspace] iconForFile:appNSPath];
+        }
+        fromOpaqueFallback = YES;
+    }
+    if (!img) {
+        fprintf(stderr, "Could not find mark or icon asset in %s\n", appPath);
         return 1;
     }
 
@@ -97,6 +116,39 @@ static int extractMark(const char *appPath, const char *outPngPath) {
           operation:NSCompositingOperationCopy
            fraction:1.0];
     [NSGraphicsContext restoreGraphicsState];
+
+    if (fromOpaqueFallback) {
+        // Un-matte white squircle background cleanly when falling back to flattened icon.icns
+        unsigned char *px = [rep bitmapData];
+        const int total = size * size;
+        for (int i = 0; i < total; i++) {
+            unsigned char *p = px + i * 4;
+            unsigned char a = p[3];
+            if (a == 0) continue;
+            // Convert premultiplied to straight RGB
+            double af = a / 255.0;
+            double r = clamp01((p[0] / 255.0) / af);
+            double g = clamp01((p[1] / 255.0) / af);
+            double b = clamp01((p[2] / 255.0) / af);
+            double minC = fmin(r, fmin(g, b));
+            double maxC = fmax(r, fmax(g, b));
+            double sat = maxC - minC;
+            // Pixels close to neutral white belong to the flat white tile background
+            if (minC > 0.90 && sat < 0.08) {
+                p[0] = p[1] = p[2] = p[3] = 0;
+            } else if (minC > 0.72 && sat < 0.25) {
+                double keep = clamp01((1.0 - minC) / 0.28 + sat * 2.5);
+                double newA = af * keep;
+                double nr = clamp01((r - (1.0 - keep)) / fmax(keep, 0.01));
+                double ng = clamp01((g - (1.0 - keep)) / fmax(keep, 0.01));
+                double nb = clamp01((b - (1.0 - keep)) / fmax(keep, 0.01));
+                p[0] = (unsigned char)llround(nr * newA * 255.0);
+                p[1] = (unsigned char)llround(ng * newA * 255.0);
+                p[2] = (unsigned char)llround(nb * newA * 255.0);
+                p[3] = (unsigned char)llround(newA * 255.0);
+            }
+        }
+    }
 
     NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
     if (!png || ![png writeToFile:[NSString stringWithUTF8String:outPngPath] atomically:YES]) {
