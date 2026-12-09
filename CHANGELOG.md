@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 - Launchers store `PROFILES_DIR` and `PGRAV` in `launcher.conf`; `recolor` keeps them.
 
 ### Fixed
+- `agy-icon` called through the `~/.local/bin` symlink that `install.sh` creates now finds its repository. Before, `install-plugin` and `create` failed that way because the root was taken as `~/.local`.
 - The smoke tests no longer touch real ParaGravity profiles on a Mac that has `pgrav` installed. They now run in a temporary profiles root with a fake `pgrav` path. 13 tests (was 11).
 
 ## [0.3.0] - 2026-12-09

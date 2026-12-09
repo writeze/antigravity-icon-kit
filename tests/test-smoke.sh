@@ -236,4 +236,11 @@ test -f "$TMP_ROOT/main-plugin/plugin.json"
 test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/bin/agy-icon"
 test ! -e "$PARAGRAVITY_PROFILES_DIR/nocfg/home/.gemini"
 
+# Called through a chain of symlinks, as install.sh sets it up
+/bin/mkdir -p "$TMP_ROOT/bin1" "$TMP_ROOT/bin2"
+/bin/ln -s "$CLI" "$TMP_ROOT/bin1/agy-icon"
+/bin/ln -s "../bin1/agy-icon" "$TMP_ROOT/bin2/agy-icon"
+"$TMP_ROOT/bin2/agy-icon" install-plugin --plugin-dir "$TMP_ROOT/via-symlink" >/dev/null
+test -f "$TMP_ROOT/via-symlink/plugin.json"
+
 echo "ALL 13 SMOKE TESTS PASSED"

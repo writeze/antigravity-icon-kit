@@ -1,7 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# Follow symlinks (install.sh links ~/.local/bin/agy-icon to the checkout) so ROOT_DIR is the repo.
+SELF="$0"
+while [[ -L "$SELF" ]]; do
+  LINK_TARGET="$(/usr/bin/readlink "$SELF")"
+  case "$LINK_TARGET" in
+    /*) SELF="$LINK_TARGET" ;;
+    *)  SELF="$(dirname "$SELF")/$LINK_TARGET" ;;
+  esac
+done
+SCRIPT_DIR="$(cd "$(dirname "$SELF")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 HELPER_SRC="$ROOT_DIR/src/agy-icon-helper.m"
 
