@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#284B7A"/>
+      <stop offset="55%" stop-color="#1D3557"/>
+      <stop offset="100%" stop-color="#13243B"/>
+    </linearGradient>
+    <linearGradient id="swatch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="50%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded app tile with ~10% outer margin -->
+  <rect x="13" y="13" width="102" height="102" rx="24" fill="url(#tile)" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  <!-- Layered color-swatch diamond representing icon recoloring -->
+  <rect x="44" y="34" width="40" height="40" rx="10" transform="rotate(45 64 54)" fill="url(#swatch)"/>
+  <circle cx="48" cy="86" r="7" fill="#38BDF8"/>
+  <circle cx="64" cy="86" r="7" fill="#34D399"/>
+  <circle cx="80" cy="86" r="7" fill="#F59E0B"/>
+</svg>
