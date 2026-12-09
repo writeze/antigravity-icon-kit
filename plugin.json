@@ -2,10 +2,7 @@
   "name": "antigravity-icon-kit",
   "displayName": "Antigravity Icon Kit",
   "version": "0.2.0",
-  "author": {
-    "name": "zhengze0528-cmd",
-    "url": "https://github.com/zhengze0528-cmd"
-  },
+  "author": "ze",
   "homepage": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
   "repository": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
   "description": "Customize macOS app icons for Google Antigravity with solid or dual-gradient colors and optional account badges that survive updates with zero background processes.",
