@@ -23,6 +23,31 @@ static BOOL parseHexColor(const char *hexStr, CGFloat *r, CGFloat *g, CGFloat *b
     return YES;
 }
 
+static BOOL parseColorSpec(
+    const char *spec,
+    CGFloat *r1, CGFloat *g1, CGFloat *b1,
+    CGFloat *r2, CGFloat *g2, CGFloat *b2,
+    BOOL *isDual
+) {
+    if (!spec) return NO;
+    const char *comma = strchr(spec, ',');
+    if (!comma) {
+        *isDual = NO;
+        if (!parseHexColor(spec, r1, g1, b1)) return NO;
+        *r2 = *r1; *g2 = *g1; *b2 = *b1;
+        return YES;
+    }
+    size_t len1 = (size_t)(comma - spec);
+    if (len1 == 0 || len1 >= 16) return NO;
+    char first[16];
+    memcpy(first, spec, len1);
+    first[len1] = '\0';
+    if (!parseHexColor(first, r1, g1, b1)) return NO;
+    if (!parseHexColor(comma + 1, r2, g2, b2)) return NO;
+    *isDual = YES;
+    return YES;
+}
+
 static CGFloat clamp01(CGFloat v) {
     if (v < 0.0) return 0.0;
     if (v > 1.0) return 1.0;
@@ -75,7 +100,6 @@ static int extractMark(const char *appPath, const char *outPngPath) {
         if (img) break;
     }
     if (!img) {
-        // Forward-compatible fallback if a future release renames Assets.car layers
         NSString *icnsName = [[bundle infoDictionary] objectForKey:@"CFBundleIconFile"];
         if (icnsName.length > 0) {
             img = [bundle imageForResource:icnsName];
@@ -118,14 +142,12 @@ static int extractMark(const char *appPath, const char *outPngPath) {
     [NSGraphicsContext restoreGraphicsState];
 
     if (fromOpaqueFallback) {
-        // Un-matte white squircle background cleanly when falling back to flattened icon.icns
         unsigned char *px = [rep bitmapData];
         const int total = size * size;
         for (int i = 0; i < total; i++) {
             unsigned char *p = px + i * 4;
             unsigned char a = p[3];
             if (a == 0) continue;
-            // Convert premultiplied to straight RGB
             double af = a / 255.0;
             double r = clamp01((p[0] / 255.0) / af);
             double g = clamp01((p[1] / 255.0) / af);
@@ -133,7 +155,6 @@ static int extractMark(const char *appPath, const char *outPngPath) {
             double minC = fmin(r, fmin(g, b));
             double maxC = fmax(r, fmax(g, b));
             double sat = maxC - minC;
-            // Pixels close to neutral white belong to the flat white tile background
             if (minC > 0.90 && sat < 0.08) {
                 p[0] = p[1] = p[2] = p[3] = 0;
             } else if (minC > 0.72 && sat < 0.25) {
@@ -158,10 +179,89 @@ static int extractMark(const char *appPath, const char *outPngPath) {
     return 0;
 }
 
-static int renderIcon(const char *glyphPath, const char *hexColor, const char *outPngPath) {
-    CGFloat br = 0, bg = 0, bb = 0;
-    if (!parseHexColor(hexColor, &br, &bg, &bb)) {
-        fprintf(stderr, "Invalid hex color (expected #RRGGBB): %s\n", hexColor);
+static void drawBadgePill(CGContextRef ctx, CGColorSpaceRef srgb, CGRect tileRect, NSString *badgeText) {
+    if (!badgeText || badgeText.length == 0) return;
+
+    // Trim whitespace and cap length cleanly for Dock readability
+    NSString *clean = [badgeText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (clean.length == 0) return;
+    if (clean.length > 8) {
+        clean = [clean substringToIndex:8];
+    }
+
+    CGFloat fontSize = 112.0;
+    if (clean.length >= 6) fontSize = 86.0;
+    else if (clean.length >= 4) fontSize = 98.0;
+
+    NSFont *font = [NSFont systemFontOfSize:fontSize weight:NSFontWeightBold];
+    NSDictionary *attrs = @{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: [NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:0.97],
+        NSKernAttributeName: @(2.0)
+    };
+    NSSize textSize = [clean sizeWithAttributes:attrs];
+
+    CGFloat padX = 48.0;
+    CGFloat pillH = 166.0;
+    CGFloat pillW = fmax(pillH, textSize.width + padX * 2.0);
+    CGFloat maxPillW = CGRectGetWidth(tileRect) - 96.0;
+    if (pillW > maxPillW) {
+        CGFloat scale = (maxPillW - padX * 2.0) / fmax(textSize.width, 1.0);
+        font = [NSFont systemFontOfSize:fmax(56.0, fontSize * scale) weight:NSFontWeightBold];
+        attrs = @{
+            NSFontAttributeName: font,
+            NSForegroundColorAttributeName: [NSColor colorWithSRGBRed:1.0 green:1.0 blue:1.0 alpha:0.97],
+            NSKernAttributeName: @(1.0)
+        };
+        textSize = [clean sizeWithAttributes:attrs];
+        pillW = fmin(maxPillW, textSize.width + padX * 2.0);
+    }
+
+    // Bottom-right anchored pill sitting cleanly inside the squircle margin
+    CGFloat marginRight = 46.0;
+    CGFloat marginBottom = 46.0;
+    CGRect pillRect = CGRectMake(
+        CGRectGetMaxX(tileRect) - marginRight - pillW,
+        CGRectGetMinY(tileRect) + marginBottom,
+        pillW,
+        pillH
+    );
+    CGFloat radius = pillH / 2.0;
+    CGPathRef pillPath = CGPathCreateWithRoundedRect(pillRect, radius, radius, NULL);
+
+    // Subtle lift shadow beneath badge pill
+    CGContextSaveGState(ctx);
+    CGFloat pillShadowComps[4] = {0.0, 0.0, 0.0, 0.42};
+    CGColorRef pillShadow = CGColorCreate(srgb, pillShadowComps);
+    CGContextSetShadowWithColor(ctx, CGSizeMake(0.0, -8.0), 18.0, pillShadow);
+    CGContextAddPath(ctx, pillPath);
+    CGContextSetRGBFillColor(ctx, 0.06, 0.08, 0.12, 0.80);
+    CGContextFillPath(ctx);
+    CGColorRelease(pillShadow);
+    CGContextRestoreGState(ctx);
+
+    // Subtle specular border around pill
+    CGContextSaveGState(ctx);
+    CGContextAddPath(ctx, pillPath);
+    CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.30);
+    CGContextSetLineWidth(ctx, 5.0);
+    CGContextStrokePath(ctx);
+    CGContextRestoreGState(ctx);
+
+    // Center text vertically and horizontally inside pill
+    CGFloat tx = CGRectGetMidX(pillRect) - textSize.width / 2.0;
+    CGFloat ty = CGRectGetMidY(pillRect) - textSize.height / 2.0 - 2.0;
+    [clean drawAtPoint:NSMakePoint(tx, ty) withAttributes:attrs];
+
+    CGPathRelease(pillPath);
+}
+
+static int renderIcon(const char *glyphPath, const char *colorSpec, const char *outPngPath, const char *badgeCStr) {
+    CGFloat r1 = 0, g1 = 0, b1 = 0;
+    CGFloat r2 = 0, g2 = 0, b2 = 0;
+    BOOL isDual = NO;
+    if (!parseColorSpec(colorSpec, &r1, &g1, &b1, &r2, &g2, &b2, &isDual)) {
+        fprintf(stderr, "Invalid color spec (expected #RRGGBB or #RRGGBB,#RRGGBB): %s\n", colorSpec);
         return 1;
     }
 
@@ -196,7 +296,6 @@ static int renderIcon(const char *glyphPath, const char *hexColor, const char *o
     CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
     CGContextSetShouldAntialias(ctx, YES);
 
-    // Standard macOS icon canvas: 824x824 tile centered in 1024x1024
     CGRect tileRect = CGRectMake(100.0, 100.0, 824.0, 824.0);
     CGPathRef squircle = createSquirclePath(tileRect);
     CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -207,36 +306,52 @@ static int renderIcon(const char *glyphPath, const char *hexColor, const char *o
     CGColorRef shadowColor = CGColorCreate(srgb, shadowComps);
     CGContextSetShadowWithColor(ctx, CGSizeMake(0.0, -14.0), 26.0, shadowColor);
     CGContextAddPath(ctx, squircle);
-    CGContextSetRGBFillColor(ctx, br, bg, bb, 1.0);
+    CGContextSetRGBFillColor(ctx, r1, g1, b1, 1.0);
     CGContextFillPath(ctx);
     CGColorRelease(shadowColor);
     CGContextRestoreGState(ctx);
 
-    // 2. Clipped vertical gradient derived from base color
+    // 2. Clipped tile background (single-color shaded OR dual-color diagonal gradient)
     CGContextSaveGState(ctx);
     CGContextAddPath(ctx, squircle);
     CGContextClip(ctx);
 
-    CGFloat topR = clamp01(br * 1.26 + 0.02);
-    CGFloat topG = clamp01(bg * 1.24 + 0.02);
-    CGFloat topB = clamp01(bb * 1.20 + 0.03);
-    CGFloat botR = clamp01(br * 0.78);
-    CGFloat botG = clamp01(bg * 0.80);
-    CGFloat botB = clamp01(bb * 0.84);
-    CGFloat gradComps[12] = {
-        topR, topG, topB, 1.0,
-        br,   bg,   bb,   1.0,
-        botR, botG, botB, 1.0
-    };
-    CGFloat locs[3] = {0.0, 0.50, 1.0};
-    CGGradientRef grad = CGGradientCreateWithColorComponents(srgb, gradComps, locs, 3);
-    CGContextDrawLinearGradient(
-        ctx, grad,
-        CGPointMake(size / 2.0, CGRectGetMaxY(tileRect)),
-        CGPointMake(size / 2.0, CGRectGetMinY(tileRect)),
-        kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation
-    );
-    CGGradientRelease(grad);
+    if (isDual) {
+        CGFloat gradComps[8] = {
+            r1, g1, b1, 1.0,
+            r2, g2, b2, 1.0
+        };
+        CGFloat locs[2] = {0.0, 1.0};
+        CGGradientRef grad = CGGradientCreateWithColorComponents(srgb, gradComps, locs, 2);
+        CGContextDrawLinearGradient(
+            ctx, grad,
+            CGPointMake(CGRectGetMinX(tileRect), CGRectGetMaxY(tileRect)),
+            CGPointMake(CGRectGetMaxX(tileRect), CGRectGetMinY(tileRect)),
+            kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation
+        );
+        CGGradientRelease(grad);
+    } else {
+        CGFloat topR = clamp01(r1 * 1.26 + 0.02);
+        CGFloat topG = clamp01(g1 * 1.24 + 0.02);
+        CGFloat topB = clamp01(b1 * 1.20 + 0.03);
+        CGFloat botR = clamp01(r1 * 0.78);
+        CGFloat botG = clamp01(g1 * 0.80);
+        CGFloat botB = clamp01(b1 * 0.84);
+        CGFloat gradComps[12] = {
+            topR, topG, topB, 1.0,
+            r1,   g1,   b1,   1.0,
+            botR, botG, botB, 1.0
+        };
+        CGFloat locs[3] = {0.0, 0.50, 1.0};
+        CGGradientRef grad = CGGradientCreateWithColorComponents(srgb, gradComps, locs, 3);
+        CGContextDrawLinearGradient(
+            ctx, grad,
+            CGPointMake(size / 2.0, CGRectGetMaxY(tileRect)),
+            CGPointMake(size / 2.0, CGRectGetMinY(tileRect)),
+            kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation
+        );
+        CGGradientRelease(grad);
+    }
 
     // Subtle top ambient highlight
     CGFloat glowComps[8] = {
@@ -253,13 +368,20 @@ static int renderIcon(const char *glyphPath, const char *hexColor, const char *o
     );
     CGGradientRelease(glow);
 
-    // 3. Center the transparent foreground glyph with a subtle lift shadow
+    // 3. Draw foreground glyph (nudge slightly up when badge is present for visual balance)
+    BOOL hasBadge = (badgeCStr != NULL && strlen(badgeCStr) > 0);
     CGContextSaveGState(ctx);
     CGFloat glyphShadowComps[4] = {0.0, 0.0, 0.0, 0.30};
     CGColorRef glyphShadow = CGColorCreate(srgb, glyphShadowComps);
     CGContextSetShadowWithColor(ctx, CGSizeMake(0.0, -8.0), 18.0, glyphShadow);
-    CGFloat glyphBox = 880.0;
-    NSRect glyphRect = NSMakeRect((size - glyphBox) / 2.0, (size - glyphBox) / 2.0, glyphBox, glyphBox);
+    CGFloat glyphBox = hasBadge ? 820.0 : 880.0;
+    CGFloat offsetY = hasBadge ? 28.0 : 0.0;
+    NSRect glyphRect = NSMakeRect(
+        (size - glyphBox) / 2.0,
+        (size - glyphBox) / 2.0 + offsetY,
+        glyphBox,
+        glyphBox
+    );
     [glyphImg drawInRect:glyphRect
                 fromRect:NSZeroRect
                operation:NSCompositingOperationSourceOver
@@ -267,7 +389,13 @@ static int renderIcon(const char *glyphPath, const char *hexColor, const char *o
     CGColorRelease(glyphShadow);
     CGContextRestoreGState(ctx);
 
-    // 4. Inner specular border along the squircle edge
+    // 4. Optional pill badge
+    if (hasBadge) {
+        NSString *badgeNS = [NSString stringWithUTF8String:badgeCStr];
+        drawBadgePill(ctx, srgb, tileRect, badgeNS);
+    }
+
+    // 5. Inner specular border along the squircle edge
     CGContextAddPath(ctx, squircle);
     CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.16);
     CGContextSetLineWidth(ctx, 4.0);
@@ -324,7 +452,7 @@ int main(int argc, const char *argv[]) {
             fprintf(stderr,
                     "Usage:\n"
                     "  %s extract-mark <Antigravity.app> <out_png>\n"
-                    "  %s render-icon <glyph_png> <#RRGGBB> <out_png>\n"
+                    "  %s render-icon <glyph_png> <#RRGGBB[,#RRGGBB]> <out_png> [badge_text]\n"
                     "  %s apply-icon <icon_png> <target_app>\n"
                     "  %s clear-icon <target_app>\n"
                     "  %s activate <pid>\n",
@@ -334,8 +462,9 @@ int main(int argc, const char *argv[]) {
         if (strcmp(argv[1], "extract-mark") == 0 && argc == 4) {
             return extractMark(argv[2], argv[3]);
         }
-        if (strcmp(argv[1], "render-icon") == 0 && argc == 5) {
-            return renderIcon(argv[2], argv[3], argv[4]);
+        if (strcmp(argv[1], "render-icon") == 0 && (argc == 5 || argc == 6)) {
+            const char *badge = (argc == 6) ? argv[5] : NULL;
+            return renderIcon(argv[2], argv[3], argv[4], badge);
         }
         if (strcmp(argv[1], "apply-icon") == 0 && argc == 4) {
             return applyIcon(argv[2], argv[3]);

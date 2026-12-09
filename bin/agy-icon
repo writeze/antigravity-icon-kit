@@ -10,39 +10,70 @@ usage() {
 agy-icon - Update-proof custom macOS icons for Google Antigravity (zero background processes)
 
 Usage:
-  agy-icon create --color <hex|preset> [options]
+  agy-icon create --color <hex|hex1,hex2|preset> [options]
       Create a self-healing macOS launcher .app that keeps your custom icon across updates.
 
-  agy-icon recolor <launcher.app> --color <hex|preset>
-      Change the icon color of an existing launcher .app and its target runtime.
+  agy-icon recolor <launcher.app> [--color <hex|hex1,hex2|preset>] [--badge <text> | --clear-badge]
+      Change the icon color and/or pill badge of an existing launcher .app and its target runtime.
 
-  agy-icon apply --color <hex|preset> [--target <App.app>] [--host-app <Antigravity.app>]
+  agy-icon apply --color <hex|hex1,hex2|preset> [--badge <text>] [--target <App.app>] [--host-app <Antigravity.app>]
       Directly apply a custom-colored icon to an Antigravity .app bundle without creating a launcher.
+
+  agy-icon list [--dir <search_dir>]
+      List installed agy-icon launchers, their colors, badges, and icon status.
+
+  agy-icon sync [launcher.app] [--dir <search_dir>]
+      Restore icons (and sync newer host versions for idle profile launchers) without opening windows.
 
   agy-icon reset <App.app>
       Remove the custom Icon\r override from an .app bundle.
+
+  agy-icon install-plugin [--plugin-dir <path>]
+      Install this repository into Antigravity's global plugins directory (~/.gemini/config/plugins).
 
   agy-icon doctor
       Check macOS environment, clang, Antigravity.app, and ParaGravity availability.
 
   agy-icon presets
-      List built-in color presets.
+      List built-in solid and gradient color presets.
 
 Create options:
-  --color <hex|preset>   Background color (#RRGGBB) or preset name (required)
+  --color <spec>         Solid #RRGGBB, dual gradient #RRGGBB,#RRGGBB, or preset name (required)
+  --badge <text>         Optional short pill badge in bottom-right corner (e.g. WORK, DEV, 2)
   --profile <name>       ParaGravity profile name (enables isolated runtime copy + pgrav launch)
   --name <AppName>       Launcher bundle name without .app (default: "Antigravity <profile>" or "Antigravity Custom")
   --out-dir <dir>        Directory to create launcher .app in (default: /Applications)
-  --host-app <path>      Source Antigravity.app path (default: /Applications/Antigravity.app)
+  --host-app <path>      Source Antigravity.app path (auto-detected from /Applications or ~/Applications)
   --runtime-root <dir>   Override isolated runtime root directory (profile mode only)
   --glyph <png_path>     Optional 1024x1024 transparent PNG instead of extracting from host app
 
 Examples:
   agy-icon create --color midnight
-  agy-icon create --profile work --color "#115E59"
-  agy-icon recolor "/Applications/Antigravity work.app" --color "#4C3A9E"
-  agy-icon apply --color "#1C1F26" --target "/Applications/Antigravity.app"
+  agy-icon create --profile work --color forest --badge WORK
+  agy-icon create --profile lab --color aurora --badge LAB
+  agy-icon recolor "/Applications/Antigravity work.app" --color "#1E3A8A,#6D28D9" --badge PRO
+  agy-icon list
+  agy-icon sync
 EOF
+}
+
+validate_hex_single() {
+  local raw="$1"
+  local lower
+  lower="$(printf '%s' "$raw" | /usr/bin/tr '[:upper:]' '[:lower:]')"
+  case "$lower" in
+    \#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+      printf '%s\n' "$raw" | /usr/bin/tr '[:lower:]' '[:upper:]'
+      return 0
+      ;;
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
+      printf '#%s\n' "$(printf '%s' "$raw" | /usr/bin/tr '[:lower:]' '[:upper:]')"
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
 }
 
 resolve_color() {
@@ -50,30 +81,45 @@ resolve_color() {
   local lower
   lower="$(printf '%s' "$raw" | /usr/bin/tr '[:upper:]' '[:lower:]')"
   case "$lower" in
-    graphite|dark|charcoal) echo "#1C1F26" ;;
-    midnight|navy|blue)     echo "#1D3557" ;;
-    indigo|purple|violet)   echo "#4C3A9E" ;;
-    forest|green|emerald)   echo "#115E59" ;;
-    slate)                  echo "#334155" ;;
-    plum)                   echo "#581C87" ;;
-    teal)                   echo "#0F766E" ;;
-    crimson|red)            echo "#7F1D1D" ;;
-    \#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
-      printf '%s\n' "$raw" | /usr/bin/tr '[:lower:]' '[:upper:]'
-      ;;
-    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f])
-      printf '#%s\n' "$(printf '%s' "$raw" | /usr/bin/tr '[:lower:]' '[:upper:]')"
-      ;;
-    *)
-      echo "Error: invalid color '$raw'. Use #RRGGBB or a preset name (run 'agy-icon presets')." >&2
-      exit 2
-      ;;
+    # Solid presets
+    graphite|dark|charcoal) echo "#1C1F26"; return 0 ;;
+    midnight|navy|blue)     echo "#1D3557"; return 0 ;;
+    indigo|purple|violet)   echo "#4C3A9E"; return 0 ;;
+    forest|green|emerald)   echo "#115E59"; return 0 ;;
+    slate)                  echo "#334155"; return 0 ;;
+    plum)                   echo "#581C87"; return 0 ;;
+    teal)                   echo "#0F766E"; return 0 ;;
+    crimson|red)            echo "#7F1D1D"; return 0 ;;
+    # Dual-stop gradient presets
+    aurora)                 echo "#0F766E,#312E81"; return 0 ;;
+    ocean)                  echo "#1D4ED8,#0F766E"; return 0 ;;
+    dusk)                   echo "#4C1D95,#9D174D"; return 0 ;;
+    carbon)                 echo "#334155,#0F172A"; return 0 ;;
   esac
+
+  if [[ "$raw" == *,* ]]; then
+    local c1="${raw%%,*}"
+    local c2="${raw#*,}"
+    local h1 h2
+    if h1="$(validate_hex_single "$c1")" && h2="$(validate_hex_single "$c2")"; then
+      echo "${h1},${h2}"
+      return 0
+    fi
+  else
+    local h
+    if h="$(validate_hex_single "$raw")"; then
+      echo "$h"
+      return 0
+    fi
+  fi
+
+  echo "Error: invalid color '$raw'. Use #RRGGBB, #RRGGBB,#RRGGBB, or a preset name (run 'agy-icon presets')." >&2
+  exit 2
 }
 
 real_home() {
   local h
-  h="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
+  h="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}' || true)"
   echo "${h:-$HOME}"
 }
 
@@ -262,19 +308,27 @@ APP_CONTENTS_DIR="$(cd "$APP_MACOS_DIR/.." && pwd)"
 HELPER="$APP_MACOS_DIR/agy-icon-helper"
 ENSURE_ICON="$APP_MACOS_DIR/ensure-icon"
 CONF="$APP_CONTENTS_DIR/Resources/launcher.conf"
+SYNC_ONLY="${1:-}"
 
 # shellcheck source=/dev/null
 source "$CONF"
 
-REAL_HOME="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}')"
+REAL_HOME="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}' || true)"
 REAL_HOME="${REAL_HOME:-$HOME}"
 
 if [[ "$MODE" == "single" ]]; then
   if [[ ! -d "$HOST_APP" ]]; then
+    if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
+      echo "Host app not found: $HOST_APP" >&2
+      exit 1
+    fi
     /usr/bin/osascript -e "display alert \"Host app not found: $HOST_APP\""
     exit 1
   fi
   "$ENSURE_ICON" >/dev/null 2>&1 || true
+  if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
+    exit 0
+  fi
   exec /usr/bin/open -a "$HOST_APP"
 fi
 
@@ -290,6 +344,9 @@ if [[ -r "$PROFILE_DIR/run.pid" ]]; then
     CMD_LINE="$(/bin/ps -p "$PID" -o command= 2>/dev/null || true)"
     if [[ "$CMD_LINE" == *"--user-data-dir=$PROFILE_DIR/data"* ]]; then
       "$ENSURE_ICON" >/dev/null 2>&1 || true
+      if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
+        exit 0
+      fi
       if [[ "$CMD_LINE" == "$BINARY"* ]]; then
         "$HELPER" activate "$PID" || true
         exit 0
@@ -301,7 +358,7 @@ if [[ -r "$PROFILE_DIR/run.pid" ]]; then
 fi
 
 # Sync newer host version into isolated runtime copy when profile is not running
-if [[ -d "$HOST_APP" ]]; then
+if [[ -d "$HOST_APP" && "$HOST_APP" != "$RUNTIME_APP" ]]; then
   HOST_VER="$(/usr/bin/defaults read "$HOST_APP/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
   HOST_BUILD="$(/usr/bin/defaults read "$HOST_APP/Contents/Info.plist" CFBundleVersion 2>/dev/null || true)"
   RUN_VER="$(/usr/bin/defaults read "$RUNTIME_APP/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
@@ -327,12 +384,15 @@ if [[ -d "$HOST_APP" ]]; then
   fi
 fi
 
+"$ENSURE_ICON" >/dev/null 2>&1 || true
+if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
+  exit 0
+fi
+
 if [[ ! -x "$BINARY" || ! -x "$PGRAV" ]]; then
   /usr/bin/osascript -e "display alert \"Missing runtime copy or ParaGravity (~/.local/bin/pgrav) for profile '$PROFILE'.\""
   exit 1
 fi
-
-"$ENSURE_ICON" >/dev/null 2>&1 || true
 
 if ! "$PGRAV" launch "$PROFILE" --app "$BINARY" >"$PROFILE_DIR/standalone-launcher.log" 2>&1; then
   /usr/bin/osascript -e "display alert \"Failed to launch Antigravity profile '$PROFILE'. Check standalone-launcher.log.\""
@@ -349,11 +409,12 @@ write_set_color_script() {
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <#RRGGBB>"
+  echo "Usage: $0 <#RRGGBB[,#RRGGBB]> [badge_text]"
   exit 2
 fi
 
-HEX_COLOR="$1"
+COLOR_SPEC="$1"
+BADGE_TEXT="${2:-}"
 APP_MACOS_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_CONTENTS_DIR="$(cd "$APP_MACOS_DIR/.." && pwd)"
 APP_BUNDLE="$(cd "$APP_CONTENTS_DIR/.." && pwd)"
@@ -361,8 +422,28 @@ HELPER="$APP_MACOS_DIR/agy-icon-helper"
 GLYPH="$APP_CONTENTS_DIR/Resources/antigravity_mark.png"
 OUT_PNG="$APP_CONTENTS_DIR/Resources/AppIcon.png"
 OUT_ICNS="$APP_CONTENTS_DIR/Resources/AppIcon.icns"
+CONF="$APP_CONTENTS_DIR/Resources/launcher.conf"
 
-"$HELPER" render-icon "$GLYPH" "$HEX_COLOR" "$OUT_PNG"
+if [[ -n "$BADGE_TEXT" ]]; then
+  "$HELPER" render-icon "$GLYPH" "$COLOR_SPEC" "$OUT_PNG" "$BADGE_TEXT"
+else
+  "$HELPER" render-icon "$GLYPH" "$COLOR_SPEC" "$OUT_PNG"
+fi
+
+if [[ -f "$CONF" ]]; then
+  # shellcheck source=/dev/null
+  source "$CONF"
+  {
+    printf 'MODE=%q\n' "${MODE:-single}"
+    printf 'APP_NAME=%q\n' "${APP_NAME:-}"
+    printf 'COLOR=%q\n' "$COLOR_SPEC"
+    printf 'BADGE=%q\n' "$BADGE_TEXT"
+    printf 'HOST_APP=%q\n' "${HOST_APP:-/Applications/Antigravity.app}"
+    printf 'PROFILE=%q\n' "${PROFILE:-}"
+    printf 'RUNTIME_ROOT=%q\n' "${RUNTIME_ROOT:-}"
+    printf 'RUNTIME_APP=%q\n' "${RUNTIME_APP:-}"
+  } > "$CONF"
+fi
 
 TMP_DIR="$(/usr/bin/mktemp -d /tmp/agy-icns.XXXXXX)"
 trap '/bin/rm -rf "$TMP_DIR"' EXIT
@@ -413,27 +494,41 @@ fi
 /usr/bin/touch "$APP_BUNDLE"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_BUNDLE" >/dev/null 2>&1 || true
 "$APP_MACOS_DIR/ensure-icon" --force
-echo "Updated icon color to $HEX_COLOR for $APP_BUNDLE"
+if [[ -n "$BADGE_TEXT" ]]; then
+  echo "Updated icon to $COLOR_SPEC (badge: $BADGE_TEXT) for $APP_BUNDLE"
+else
+  echo "Updated icon to $COLOR_SPEC for $APP_BUNDLE"
+fi
 EOF
   /bin/chmod 755 "$dest"
 }
 
 cmd_presets() {
   cat << 'EOF'
-Built-in color presets:
-  graphite  #1C1F26  Dark charcoal (high contrast with rainbow mark)
-  midnight  #1D3557  Midnight navy blue
-  indigo    #4C3A9E  Deep indigo violet
-  forest    #115E59  Forest teal green
-  slate     #334155  Cool slate gray
-  plum      #581C87  Deep plum purple
-  teal      #0F766E  Ocean teal
-  crimson   #7F1D1D  Dark crimson red
+Solid color presets:
+  graphite  #1C1F26           Dark charcoal (high contrast with rainbow mark)
+  midnight  #1D3557           Midnight navy blue
+  indigo    #4C3A9E           Deep indigo violet
+  forest    #115E59           Forest teal green
+  slate     #334155           Cool slate gray
+  plum      #581C87           Deep plum purple
+  teal      #0F766E           Ocean teal
+  crimson   #7F1D1D           Dark crimson red
+
+Dual-stop gradient presets:
+  aurora    #0F766E,#312E81   Teal to deep indigo
+  ocean     #1D4ED8,#0F766E   Cobalt blue to ocean teal
+  dusk      #4C1D95,#9D174D   Royal purple to deep rose
+  carbon    #334155,#0F172A   Slate to midnight charcoal
+
+Custom specs:
+  Pass any #RRGGBB solid or #RRGGBB,#RRGGBB gradient (e.g. "#1E3A8A,#6D28D9").
 EOF
 }
 
 cmd_create() {
   local color_arg=""
+  local badge=""
   local profile=""
   local app_name=""
   local out_dir="/Applications"
@@ -445,6 +540,7 @@ cmd_create() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --color)        color_arg="${2:-}"; shift 2 ;;
+      --badge)        badge="${2:-}"; shift 2 ;;
       --profile)      profile="${2:-}"; shift 2 ;;
       --name)         app_name="${2:-}"; shift 2 ;;
       --out-dir)      out_dir="${2:-}"; shift 2 ;;
@@ -460,8 +556,8 @@ cmd_create() {
     echo "Error: --color is required." >&2
     exit 2
   fi
-  local hex_color
-  hex_color="$(resolve_color "$color_arg")"
+  local color_spec
+  color_spec="$(resolve_color "$color_arg")"
 
   local mode="single"
   if [[ -n "$profile" ]]; then
@@ -486,12 +582,10 @@ cmd_create() {
 
   /bin/mkdir -p "$launcher_app/Contents/MacOS" "$launcher_app/Contents/Resources"
 
-  # Compile native helper directly into launcher bundle
   local helper_bin="$launcher_app/Contents/MacOS/agy-icon-helper"
   compile_helper "$helper_bin"
   /bin/chmod 755 "$helper_bin"
 
-  # Obtain transparent glyph mark from local host app (or user-provided glyph)
   local glyph_png="$launcher_app/Contents/Resources/antigravity_mark.png"
   if [[ -n "$custom_glyph" ]]; then
     /bin/cp "$custom_glyph" "$glyph_png"
@@ -503,13 +597,15 @@ cmd_create() {
     "$helper_bin" extract-mark "$host_app" "$glyph_png"
   fi
 
-  # Render icon PNG and pack standard .icns
   local icon_png="$launcher_app/Contents/Resources/AppIcon.png"
   local icon_icns="$launcher_app/Contents/Resources/AppIcon.icns"
-  "$helper_bin" render-icon "$glyph_png" "$hex_color" "$icon_png"
+  if [[ -n "$badge" ]]; then
+    "$helper_bin" render-icon "$glyph_png" "$color_spec" "$icon_png" "$badge"
+  else
+    "$helper_bin" render-icon "$glyph_png" "$color_spec" "$icon_png"
+  fi
   pack_icns "$icon_png" "$icon_icns"
 
-  # Write Info.plist
   /bin/cat > "$launcher_app/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -528,20 +624,20 @@ cmd_create() {
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>
 </plist>
 EOF
 
-  # Write launcher.conf
   {
     printf 'MODE=%q\n' "$mode"
     printf 'APP_NAME=%q\n' "$app_name"
-    printf 'COLOR=%q\n' "$hex_color"
+    printf 'COLOR=%q\n' "$color_spec"
+    printf 'BADGE=%q\n' "$badge"
     printf 'HOST_APP=%q\n' "$host_app"
     printf 'PROFILE=%q\n' "$profile"
     printf 'RUNTIME_ROOT=%q\n' "$runtime_root"
@@ -552,18 +648,17 @@ EOF
   write_launch_script "$launcher_app/Contents/MacOS/launch"
   write_set_color_script "$launcher_app/Contents/MacOS/set-icon-color"
 
-  # Clear any previous custom icon, ad-hoc sign launcher, then apply full-bleed Icon\r
   "$helper_bin" clear-icon "$launcher_app" >/dev/null 2>&1 || true
   /bin/rm -f "$launcher_app/Icon"$'\r'
   /usr/bin/codesign --force --deep --sign - "$launcher_app" >/dev/null
   stamp_custom_icon "$helper_bin" "$icon_png" "$launcher_app"
 
-  # Apply icon to target app immediately if it already exists
   "$launcher_app/Contents/MacOS/ensure-icon" --force || true
 
   echo "Created launcher: $launcher_app"
   echo "  Mode:  $mode"
-  echo "  Color: $hex_color"
+  echo "  Color: $color_spec"
+  [[ -n "$badge" ]] && echo "  Badge: $badge"
   if [[ "$mode" == "profile" ]]; then
     echo "  Profile: $profile"
     echo "  Runtime: $runtime_app"
@@ -576,28 +671,64 @@ cmd_recolor() {
   local launcher_app="${1:-}"
   shift || true
   local color_arg=""
+  local badge_arg=""
+  local badge_set=0
+  local clear_badge=0
+
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --color) color_arg="${2:-}"; shift 2 ;;
+      --color)       color_arg="${2:-}"; shift 2 ;;
+      --badge)       badge_arg="${2:-}"; badge_set=1; shift 2 ;;
+      --clear-badge) clear_badge=1; shift 1 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
   done
-  if [[ -z "$launcher_app" || -z "$color_arg" ]]; then
-    echo "Usage: agy-icon recolor <launcher.app> --color <hex|preset>" >&2
+
+  if [[ -z "$launcher_app" ]]; then
+    echo "Usage: agy-icon recolor <launcher.app> [--color <spec>] [--badge <text> | --clear-badge]" >&2
     exit 2
   fi
   local set_script="$launcher_app/Contents/MacOS/set-icon-color"
+  local conf="$launcher_app/Contents/Resources/launcher.conf"
   if [[ ! -x "$set_script" ]]; then
     echo "Error: '$launcher_app' is not an agy-icon launcher bundle." >&2
     exit 1
   fi
-  local hex_color
-  hex_color="$(resolve_color "$color_arg")"
-  "$set_script" "$hex_color"
+
+  local cur_color="" cur_badge=""
+  if [[ -f "$conf" ]]; then
+    # shellcheck source=/dev/null
+    source "$conf"
+    cur_color="${COLOR:-}"
+    cur_badge="${BADGE:-}"
+  fi
+
+  local final_color="$cur_color"
+  if [[ -n "$color_arg" ]]; then
+    final_color="$(resolve_color "$color_arg")"
+  fi
+  if [[ -z "$final_color" ]]; then
+    echo "Error: --color is required (no previous color recorded)." >&2
+    exit 2
+  fi
+
+  local final_badge="$cur_badge"
+  if [[ "$clear_badge" -eq 1 ]]; then
+    final_badge=""
+  elif [[ "$badge_set" -eq 1 ]]; then
+    final_badge="$badge_arg"
+  fi
+
+  if [[ -n "$final_badge" ]]; then
+    "$set_script" "$final_color" "$final_badge"
+  else
+    "$set_script" "$final_color"
+  fi
 }
 
 cmd_apply() {
   local color_arg=""
+  local badge=""
   local host_app
   host_app="$(detect_host_app)"
   local target_app="$host_app"
@@ -606,6 +737,7 @@ cmd_apply() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --color)    color_arg="${2:-}"; shift 2 ;;
+      --badge)    badge="${2:-}"; shift 2 ;;
       --target)   target_app="${2:-}"; shift 2 ;;
       --host-app) host_app="${2:-}"; shift 2 ;;
       --glyph)    custom_glyph="${2:-}"; shift 2 ;;
@@ -622,8 +754,8 @@ cmd_apply() {
     exit 1
   fi
 
-  local hex_color helper tmp_dir glyph_png icon_png
-  hex_color="$(resolve_color "$color_arg")"
+  local color_spec helper tmp_dir glyph_png icon_png
+  color_spec="$(resolve_color "$color_arg")"
   helper="$(get_cached_helper)"
   tmp_dir="$(/usr/bin/mktemp -d /tmp/agy-apply.XXXXXX)"
   trap '/bin/rm -rf "$tmp_dir"' EXIT
@@ -635,9 +767,107 @@ cmd_apply() {
   else
     "$helper" extract-mark "$host_app" "$glyph_png"
   fi
-  "$helper" render-icon "$glyph_png" "$hex_color" "$icon_png"
+  if [[ -n "$badge" ]]; then
+    "$helper" render-icon "$glyph_png" "$color_spec" "$icon_png" "$badge"
+  else
+    "$helper" render-icon "$glyph_png" "$color_spec" "$icon_png"
+  fi
   stamp_custom_icon "$helper" "$icon_png" "$target_app"
-  echo "Applied $hex_color icon to $target_app"
+  echo "Applied $color_spec icon to $target_app"
+}
+
+find_launchers() {
+  local search_dirs=()
+  if [[ $# -gt 0 && -n "$1" ]]; then
+    search_dirs=("$1")
+  else
+    search_dirs=("/Applications" "$(real_home)/Applications")
+  fi
+  local d app
+  for d in "${search_dirs[@]}"; do
+    [[ -d "$d" ]] || continue
+    for app in "$d"/*.app; do
+      [[ -f "$app/Contents/Resources/launcher.conf" && -x "$app/Contents/MacOS/ensure-icon" ]] || continue
+      printf '%s\n' "$app"
+    done
+  done
+}
+
+cmd_list() {
+  local custom_dir=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir) custom_dir="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  local found=0
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    if [[ "$found" -eq 0 ]]; then
+      printf '%-28s %-8s %-17s %-8s %-10s %s\n' "LAUNCHER" "MODE" "COLOR" "BADGE" "ICON" "TARGET"
+    fi
+    found=$((found + 1))
+    local MODE="" APP_NAME="" COLOR="" BADGE="" HOST_APP="" RUNTIME_APP=""
+    # shellcheck source=/dev/null
+    source "$app/Contents/Resources/launcher.conf"
+    local target="$HOST_APP"
+    [[ "$MODE" == "profile" ]] && target="$RUNTIME_APP"
+    local status="MISSING"
+    if [[ -d "$target" ]]; then
+      if [[ -f "$target/Icon"$'\r' ]]; then
+        status="OK"
+      else
+        status="NEEDS_SYNC"
+      fi
+    fi
+    printf '%-28s %-8s %-17s %-8s %-10s %s\n' \
+      "${APP_NAME:-$(basename "$app" .app)}" \
+      "${MODE:-single}" \
+      "${COLOR:--}" \
+      "${BADGE:--}" \
+      "$status" \
+      "$target"
+  done < <(find_launchers "$custom_dir")
+
+  if [[ "$found" -eq 0 ]]; then
+    echo "No agy-icon launchers found."
+  fi
+}
+
+cmd_sync() {
+  local target_launcher=""
+  local custom_dir=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir) custom_dir="${2:-}"; shift 2 ;;
+      -*)    echo "Unknown option: $1" >&2; exit 2 ;;
+      *)     target_launcher="$1"; shift 1 ;;
+    esac
+  done
+
+  if [[ -n "$target_launcher" ]]; then
+    if [[ ! -x "$target_launcher/Contents/MacOS/launch" ]]; then
+      echo "Error: '$target_launcher' is not an agy-icon launcher bundle." >&2
+      exit 1
+    fi
+    "$target_launcher/Contents/MacOS/launch" --sync-only
+    echo "Synced: $target_launcher"
+    return 0
+  fi
+
+  local count=0
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    "$app/Contents/MacOS/launch" --sync-only
+    echo "Synced: $app"
+    count=$((count + 1))
+  done < <(find_launchers "$custom_dir")
+
+  if [[ "$count" -eq 0 ]]; then
+    echo "No agy-icon launchers found to sync."
+  fi
 }
 
 cmd_reset() {
@@ -654,6 +884,25 @@ cmd_reset() {
   /usr/bin/touch "$target_app"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$target_app" >/dev/null 2>&1 || true
   echo "Reset custom icon for $target_app"
+}
+
+cmd_install_plugin() {
+  local plugin_dir="$HOME/.gemini/config/plugins/antigravity-icon-kit"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --plugin-dir) plugin_dir="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  /bin/mkdir -p "$plugin_dir"
+  for item in plugin.json README.md README.zh-CN.md LICENSE assets skills bin src; do
+    /bin/rm -rf "${plugin_dir:?}/$item"
+    /usr/bin/ditto "$ROOT_DIR/$item" "$plugin_dir/$item"
+  done
+  /bin/chmod 755 "$plugin_dir/bin/agy-icon"
+  echo "Installed Antigravity plugin to: $plugin_dir"
+  echo "Enable 'Antigravity Icon Kit' in Antigravity Customizations."
 }
 
 cmd_doctor() {
@@ -689,12 +938,15 @@ main() {
   fi
   shift
   case "$cmd" in
-    create)  cmd_create "$@" ;;
-    recolor) cmd_recolor "$@" ;;
-    apply)   cmd_apply "$@" ;;
-    reset)   cmd_reset "$@" ;;
-    doctor)  cmd_doctor ;;
-    presets) cmd_presets ;;
+    create)         cmd_create "$@" ;;
+    recolor)        cmd_recolor "$@" ;;
+    apply)          cmd_apply "$@" ;;
+    list)           cmd_list "$@" ;;
+    sync)           cmd_sync "$@" ;;
+    reset)          cmd_reset "$@" ;;
+    install-plugin) cmd_install_plugin "$@" ;;
+    doctor)         cmd_doctor ;;
+    presets)        cmd_presets ;;
     *)
       echo "Unknown command: $cmd" >&2
       usage >&2

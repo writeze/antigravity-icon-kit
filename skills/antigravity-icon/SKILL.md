@@ -1,6 +1,6 @@
 ---
 name: antigravity-icon
-description: Create and recolor update-proof custom macOS app icons for Google Antigravity (both single-instance and ParaGravity multi-profile setups) with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, fix an icon that reverted after an app update, or set up distinct colored launchers for multiple Antigravity accounts.
+description: Create, badge, recolor, list, and sync update-proof custom macOS app icons for Google Antigravity (both single-instance and ParaGravity multi-profile setups) with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, add a profile badge, fix an icon that reverted after an app update, or manage distinct colored launchers for multiple Antigravity accounts.
 ---
 
 # Antigravity Icon Kit (macOS)
@@ -10,50 +10,56 @@ Use this skill to customize Antigravity macOS app icons without breaking Google'
 ## Prerequisites
 
 - macOS with Xcode Command Line Tools (`clang`) installed.
-- `/Applications/Antigravity.app` installed locally (the transparent foreground mark is extracted from the user's local `Assets.car` at runtime).
+- `/Applications/Antigravity.app` (or `~/Applications/Antigravity.app`) installed locally.
 - For multi-profile mode (`--profile`), ParaGravity (`~/.local/bin/pgrav`) must be installed.
 
 ## Locating the CLI
 
-The CLI script lives in the same plugin root as this `SKILL.md`:
-
-```text
-<plugin-root>/bin/agy-icon
-```
-
-Resolve `<plugin-root>` from the path where this `SKILL.md` was read (`../../bin/agy-icon`).
+Resolve `<plugin-root>` from the directory containing this `SKILL.md` (`../../bin/agy-icon`).
 
 ## Workflow
 
-1. **Confirm target and color**
-   - Ask the user for their preferred background color if not specified. Offer presets (`graphite` `#1C1F26`, `midnight` `#1D3557`, `indigo` `#4C3A9E`, `forest` `#115E59`) or any `#RRGGBB` hex code.
-   - Determine whether they want:
-     - **Single-app mode** (default): creates a self-healing launcher app (e.g. `/Applications/Antigravity Custom.app`) that verifies and re-applies the icon on `/Applications/Antigravity.app` before launching it.
-     - **Multi-profile mode** (`--profile <name>`): creates `/Applications/Antigravity <name>.app` backed by an isolated runtime copy in `~/Library/Application Support/Antigravity <name>/Runtimes.noindex/` that auto-syncs host updates and re-applies the custom icon on every launch.
+1. **Inspect environment or existing launchers if helpful**
+   ```bash
+   "<plugin-root>/bin/agy-icon" doctor
+   "<plugin-root>/bin/agy-icon" list
+   ```
 
-2. **Run the CLI**
+2. **Confirm target, color, and optional badge**
+   - Ask the user for their preferred background color if not specified:
+     - Solid presets: `graphite` (`#1C1F26`), `midnight` (`#1D3557`), `indigo` (`#4C3A9E`), `forest` (`#115E59`), `slate`, `plum`, `teal`, `crimson`
+     - Dual-stop gradient presets: `aurora` (`#0F766E,#312E81`), `ocean` (`#1D4ED8,#0F766E`), `dusk` (`#4C1D95,#9D174D`), `carbon` (`#334155,#0F172A`)
+     - Or any `#RRGGBB` solid / `#RRGGBB,#RRGGBB` dual gradient.
+   - Ask if they want an optional short corner pill badge (`--badge WORK`, `--badge DEV`, `--badge 2`).
+   - Determine mode:
+     - **Single-app mode** (default): creates a lightweight launcher that checks and restores `/Applications/Antigravity.app`'s icon on launch.
+     - **Multi-profile mode** (`--profile <name>`): creates `/Applications/Antigravity <name>.app` with an isolated runtime copy that auto-syncs newer host versions and restores the icon on launch.
+
+3. **Run the CLI**
    - Create a single-app launcher:
      ```bash
-     "<plugin-root>/bin/agy-icon" create --color "#1D3557" --name "Antigravity Midnight"
+     "<plugin-root>/bin/agy-icon" create --color midnight --name "Antigravity Midnight"
      ```
-   - Create a multi-profile launcher:
+   - Create a multi-profile launcher with gradient + badge:
      ```bash
-     "<plugin-root>/bin/agy-icon" create --profile work --color "#115E59"
+     "<plugin-root>/bin/agy-icon" create --profile work --color aurora --badge WORK
      ```
-   - Recolor an existing launcher created by this tool:
+   - Recolor or update badge on an existing launcher:
      ```bash
-     "<plugin-root>/bin/agy-icon" recolor "/Applications/Antigravity work.app" --color "#4C3A9E"
+     "<plugin-root>/bin/agy-icon" recolor "/Applications/Antigravity work.app" --color forest --badge PRO
+     "<plugin-root>/bin/agy-icon" recolor "/Applications/Antigravity work.app" --clear-badge
      ```
-   - Directly apply a color once without creating a launcher:
+   - Sync all launchers without opening windows:
+     ```bash
+     "<plugin-root>/bin/agy-icon" sync
+     ```
+   - Directly apply or reset an icon once without creating a launcher:
      ```bash
      "<plugin-root>/bin/agy-icon" apply --color "#1C1F26" --target "/Applications/Antigravity.app"
-     ```
-   - Restore the default icon:
-     ```bash
      "<plugin-root>/bin/agy-icon" reset "/Applications/Antigravity.app"
      ```
 
-3. **Verify and inform the user**
+4. **Verify and inform the user**
    - Verify code signature validity with `codesign --verify -v <target_app>`.
-   - Remind the user that macOS caches the Dock icon of an already-running process: they should quit (`⌘Q`) and reopen Antigravity via the launcher for the running Dock icon to update.
-   - Confirm that no background LaunchAgent or daemon is installed; all checks run only at launch time and exit immediately.
+   - Remind the user that macOS caches the Dock icon of an already-running process: quit (`⌘Q`) and reopen via the launcher for the running Dock tile to refresh.
+   - Confirm that zero background LaunchAgents or daemons are installed.

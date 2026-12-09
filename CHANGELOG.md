@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-12-09
+
+### Added
+- Optional frosted corner pill badge (`--badge <text>`, `--clear-badge`) for distinguishing multiple accounts at a glance in the Dock and App Switcher.
+- Dual-stop diagonal gradient backgrounds (`#RRGGBB,#RRGGBB`) plus four gradient presets (`aurora`, `ocean`, `dusk`, `carbon`).
+- Lifecycle commands: `agy-icon list`, `agy-icon sync` (`--sync-only` headless restore/sync), `agy-icon doctor`, and `agy-icon install-plugin`.
+- One-line curl installer (`install.sh`, with `--plugin` option).
+- Forward-compatible asset extraction fallback (`icon.icns` white-matte removal) and `~/Applications/Antigravity.app` auto-discovery.
+- CI status, release, and license badges in `README.md` and `README.zh-CN.md`.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
