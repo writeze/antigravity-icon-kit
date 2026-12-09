@@ -1,6 +1,8 @@
 # antigravity-icon-kit
 
-[中文文档](README.zh-CN.md)
+[English](README.md) | [中文文档](README.zh-CN.md)
+
+![Color Presets Preview](assets/preview.svg)
 
 Update-proof custom macOS app icons for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
 

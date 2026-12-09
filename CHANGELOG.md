@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.1.0] - 2026-12-09
+
+### Added
+- Native macOS Objective-C helper (`src/agy-icon-helper.m`) to extract the transparent foreground mark from a local `Antigravity.app`, render 1024×1024 macOS squircle icons in any `#RRGGBB` color, and apply or clear custom bundle icons.
+- Zero-dependency CLI (`bin/agy-icon`) supporting `create` (single-instance and ParaGravity multi-profile modes), `recolor`, `apply`, `reset`, and `presets`.
+- Launch-time version sync and icon self-healing with zero background daemons or LaunchAgents.
+- Standard Antigravity Plugin manifest (`plugin.json`), skill instructions (`skills/antigravity-icon/SKILL.md`), and original SVG logo (`assets/logo.svg`).
+- End-to-end smoke test suite (`tests/test-smoke.sh`) and macOS GitHub Actions CI workflow.
+- English (`README.md`) and Simplified Chinese (`README.zh-CN.md`) documentation.
