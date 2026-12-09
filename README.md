@@ -96,7 +96,7 @@ agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
 ```
 
 - The profile name is read from the old launch script (`pgrav launch <name>`); pass `--profile` if it cannot be detected.
-- The path stays the same, so a Dock pin keeps working. The old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/backups/`, not deleted.
+- The path stays the same, so a Dock pin keeps working. The old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/`, not deleted.
 - Without `--color`, the current icon is kept and the color is recorded as `custom`; `recolor` then needs `--color`.
 
 ### Instance sync, skill sync, and shared files across accounts

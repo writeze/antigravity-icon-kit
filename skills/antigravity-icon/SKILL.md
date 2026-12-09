@@ -27,7 +27,7 @@ When you run inside an isolated ParaGravity profile, `$HOME` is the profile fold
    "<plugin-root>/bin/agy-icon" adopt "/Applications/Antigravity work.app"            # keeps current icon
    "<plugin-root>/bin/agy-icon" adopt "/Applications/Antigravity work.app" --color dusk # re-render
    ```
-   The path stays the same (Dock pin keeps working) and the old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/backups/`.
+   The path stays the same (Dock pin keeps working) and the old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/`.
 
 1. **Inspect environment or existing launchers if helpful**
    ```bash

@@ -65,7 +65,7 @@ Usage:
 Environment overrides (mainly for tests):
   PARAGRAVITY_PROFILES_DIR  profiles root (default ~/.antigravity-profiles)
   AGY_ICON_PGRAV            pgrav path (default ~/.local/bin/pgrav)
-  AGY_ICON_BACKUP_DIR       where replaced bundles go (default ~/Library/Application Support/antigravity-icon-kit/backups)
+  AGY_ICON_BACKUP_DIR       where replaced bundles go (default ~/Library/Application Support/antigravity-icon-kit/Backups.noindex)
 
   agy-icon presets
       List built-in solid and gradient color presets.
@@ -168,7 +168,8 @@ pgrav_bin() {
 }
 
 backup_root() {
-  echo "${AGY_ICON_BACKUP_DIR:-$(real_home)/Library/Application Support/antigravity-icon-kit/backups}"
+  # .noindex keeps Spotlight from listing backups as apps
+  echo "${AGY_ICON_BACKUP_DIR:-$(real_home)/Library/Application Support/antigravity-icon-kit/Backups.noindex}"
 }
 
 # Move an existing bundle aside instead of deleting it. Prints the backup path.
@@ -177,7 +178,10 @@ backup_bundle() {
   local dest_dir
   dest_dir="$(backup_root)"
   /bin/mkdir -p "$dest_dir"
-  local dest="$dest_dir/$(basename "$src" .app)-$(/bin/date +%Y%m%d-%H%M%S)-$$.app"
+  # Not ending in .app, so Launchpad, Spotlight and Finder treat it as a plain folder, not a second
+  # copy of the app. Rename it back to .app to restore.
+  local dest="$dest_dir/$(basename "$src" .app)-$(/bin/date +%Y%m%d-%H%M%S)-$$.app-backup"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$src" >/dev/null 2>&1 || true
   /bin/mv "$src" "$dest"
   echo "$dest"
 }

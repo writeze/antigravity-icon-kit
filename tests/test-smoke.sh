@@ -224,7 +224,7 @@ RC=0; "$LEGACY/Contents/MacOS/ensure-icon" --force 2>/dev/null || RC=$?
 /bin/chmod 755 "$LEGACY_RT_APP"
 test "$RC" -eq 3
 test -f "$LEGACY_RT_APP/Icon"$'\r'
-/bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity demo2-"
+/bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity demo2-.*\.app-backup$"
 LIST_ADOPTED="$("$CLI" list --dir "$LEGACY_DIR")"
 printf '%s\n' "$LIST_ADOPTED"
 printf '%s\n' "$LIST_ADOPTED" | /usr/bin/grep -q "custom"

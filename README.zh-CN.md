@@ -96,7 +96,7 @@ agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
 ```
 
 - 分身名从旧启动脚本里的 `pgrav launch <名字>` 读取；读不到时用 `--profile` 指定。
-- 路径不变，程序坞里固定的图标照常可用。旧包移到 `~/Library/Application Support/antigravity-icon-kit/backups/`，不会删除。
+- 路径不变，程序坞里固定的图标照常可用。旧包移到 `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/`，不会删除。
 - 不传 `--color` 时保留现有图标，颜色记为 `custom`；之后用 `recolor` 改色需要带 `--color`。
 
 ### 实例同步、Skill 同步与共享文件

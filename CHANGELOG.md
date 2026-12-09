@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.1] - 2026-12-09
+
+### Fixed
+- Backups of replaced launchers are no longer complete `.app` bundles that Spotlight, Launchpad and Apps list as extra copies of the launcher. They now go to `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/` with an `.app-backup` suffix (rename back to `.app` to restore) and are unregistered from LaunchServices.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added
@@ -13,7 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - `install.sh` and `install-plugin` install into the real home folder (resolved with `dscl`), not `$HOME`, so running them from an agent inside a ParaGravity window no longer hides the tool from the main account. Both then distribute to every existing profile (`--no-profiles` to skip).
-- `create` builds the launcher in a hidden staging bundle and swaps it in only after signing. A failed build leaves the existing launcher untouched, files from older launchers no longer linger, and the previous bundle goes to `~/Library/Application Support/antigravity-icon-kit/backups/` instead of being overwritten.
+- `create` builds the launcher in a hidden staging bundle and swaps it in only after signing. A failed build leaves the existing launcher untouched, files from older launchers no longer linger, and the previous bundle goes to `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/` instead of being overwritten.
 - Launchers store `PROFILES_DIR` and `PGRAV` in `launcher.conf`; `recolor` keeps them.
 
 ### Fixed
