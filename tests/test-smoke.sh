@@ -70,7 +70,7 @@ fi
   --color midnight \
   --out-dir "$TMP_ROOT" \
   --runtime-root "$FAKE_RUNTIME_ROOT" \
-  "${GLYPH_ARGS[@]}"
+  ${GLYPH_ARGS[@]+"${GLYPH_ARGS[@]}"}
 
 LAUNCHER="$TMP_ROOT/Antigravity demo.app"
 /usr/bin/plutil -lint "$LAUNCHER/Contents/Info.plist"
