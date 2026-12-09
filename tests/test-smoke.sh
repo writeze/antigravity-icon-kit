@@ -194,6 +194,7 @@ PGRAV="$HOME/.local/bin/pgrav"
 "$PGRAV" launch demo2 --app "$BINARY"
 EOF
 /bin/chmod +x "$LEGACY/Contents/MacOS/launch"
+/usr/bin/defaults write "$LEGACY/Contents/Info.plist" CFBundleIdentifier -string "local.demo2.legacy.launcher"
 /bin/cp "$LAUNCHER/Contents/Resources/AppIcon.png" "$LEGACY/Contents/Resources/AppIcon.png"
 /bin/cp "$LAUNCHER/Contents/Resources/antigravity_mark.png" "$LEGACY/Contents/Resources/antigravity_mark.png"
 LEGACY_SHA="$(/usr/bin/shasum -a 256 "$LEGACY/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
@@ -214,6 +215,15 @@ test ! -f "$LEGACY/Contents/Resources/launcher.conf"
 /usr/bin/grep -q "^COLOR=custom$" "$LEGACY/Contents/Resources/launcher.conf"
 test "$(/usr/bin/shasum -a 256 "$LEGACY/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')" = "$LEGACY_SHA"
 /usr/bin/codesign --verify -v "$LEGACY"
+test "$(/usr/bin/defaults read "$LEGACY/Contents/Info.plist" CFBundleIdentifier)" = "local.demo2.legacy.launcher"
+# A target macOS will not let us write into keeps its icon, and ensure-icon reports exit 3
+LEGACY_RT_APP="$LEGACY_RT/Antigravity demo2.app"
+test -f "$LEGACY_RT_APP/Icon"$'\r'
+/bin/chmod 555 "$LEGACY_RT_APP"
+RC=0; "$LEGACY/Contents/MacOS/ensure-icon" --force 2>/dev/null || RC=$?
+/bin/chmod 755 "$LEGACY_RT_APP"
+test "$RC" -eq 3
+test -f "$LEGACY_RT_APP/Icon"$'\r'
 /bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity demo2-"
 LIST_ADOPTED="$("$CLI" list --dir "$LEGACY_DIR")"
 printf '%s\n' "$LIST_ADOPTED"

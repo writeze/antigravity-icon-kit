@@ -79,6 +79,8 @@ Create options:
   --host-app <path>      Source Antigravity.app path (auto-detected from /Applications or ~/Applications)
   --runtime-root <dir>   Override isolated runtime root directory (profile mode only)
   --glyph <png_path>     Optional 1024x1024 transparent PNG instead of extracting from host app
+  --icon-png <png>       Use a ready-made 1024x1024 icon as is (color recorded as "custom")
+  --bundle-id <id>       Bundle identifier to use (adopt keeps the old launcher's id)
 
 Examples:
   agy-icon create --color midnight
@@ -290,6 +292,15 @@ PY
   /bin/rm -rf "$tmp_dir"
 }
 
+bundle_writable() {
+  local probe="$1/.agy-icon-write-test.$$"
+  if ( : > "$probe" ) 2>/dev/null; then
+    /bin/rm -f "$probe"
+    return 0
+  fi
+  return 1
+}
+
 stamp_custom_icon() {
   local helper="$1"
   local icon_png="$2"
@@ -297,6 +308,12 @@ stamp_custom_icon() {
   local icon_file="$target_app/Icon"$'\r'
 
   if ! "$helper" apply-icon "$icon_png" "$target_app" 2>/dev/null; then
+    # macOS App Management can forbid writing inside another app's bundle. Check before
+    # touching the existing icon, so a denied write never leaves the bundle without one.
+    if ! bundle_writable "$target_app"; then
+      echo "Warning: macOS did not allow writing the icon into $target_app (App Management). Kept the existing icon." >&2
+      return 0
+    fi
     local tmp_stage
     tmp_stage="$(/usr/bin/mktemp -d /tmp/agy-icon-stage.XXXXXX)"
     "$helper" apply-icon "$icon_png" "$tmp_stage"
@@ -369,6 +386,13 @@ if [[ "$FORCE" != "--force" && "$RSRC_SIZE" -gt 0 && -f "$STATE_FILE" ]]; then
 fi
 
 if ! "$HELPER" apply-icon "$ICON_PNG" "$TARGET_APP" 2>/dev/null; then
+  # App Management may forbid writing inside the bundle: check first, keep the old icon if so.
+  PROBE="$TARGET_APP/.agy-icon-write-test.$$"
+  if ! ( : > "$PROBE" ) 2>/dev/null; then
+    echo "macOS App Management did not allow writing into $TARGET_APP" >&2
+    exit 3
+  fi
+  /bin/rm -f "$PROBE"
   TMP_STAGE="$(/usr/bin/mktemp -d /tmp/agy-icon-stage.XXXXXX)"
   trap '/bin/rm -rf "$TMP_STAGE"' EXIT
   "$HELPER" apply-icon "$ICON_PNG" "$TMP_STAGE"
@@ -427,12 +451,28 @@ notify() {
     "${APP_NAME:-Antigravity}" "$1" >/dev/null 2>&1 || true
 }
 
+# Restore the icon. If macOS App Management blocks it, say once where to allow it.
+ensure_icon() {
+  local rc=0
+  "$ENSURE_ICON" >/dev/null 2>&1 || rc=$?
+  local marker="${XDG_CACHE_HOME:-$REAL_HOME/.cache}/antigravity-icon-kit/permission-notified-$(/usr/bin/basename "$(cd "$APP_CONTENTS_DIR/.." && pwd)" .app)"
+  if [[ "$rc" -eq 3 && ! -f "$marker" ]]; then
+    /bin/mkdir -p "$(/usr/bin/dirname "$marker")"
+    : > "$marker"
+    notify "$(say "macOS 拦下了图标写入。到 系统设置 › 隐私与安全性 › App 管理 里允许 ${APP_NAME:-此启动器}，下次打开会自动补上。" \
+      "macOS blocked the icon update. Allow ${APP_NAME:-this launcher} in System Settings › Privacy & Security › App Management; it is fixed on the next open.")"
+  elif [[ "$rc" -eq 0 ]]; then
+    /bin/rm -f "$marker"
+  fi
+  return 0
+}
+
 if [[ "$MODE" == "single" ]]; then
   if [[ ! -d "$HOST_APP" ]]; then
     alert "$(say "找不到 Antigravity：$HOST_APP" "Antigravity not found: $HOST_APP")"
     exit 1
   fi
-  "$ENSURE_ICON" >/dev/null 2>&1 || true
+  ensure_icon
   if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
     exit 0
   fi
@@ -451,7 +491,7 @@ if [[ -r "$PROFILE_DIR/run.pid" ]]; then
   if [[ "$PID" =~ ^[0-9]+$ ]]; then
     CMD_LINE="$(/bin/ps -p "$PID" -o command= 2>/dev/null || true)"
     if [[ "$CMD_LINE" == *"--user-data-dir=$PROFILE_DIR/data"* ]]; then
-      "$ENSURE_ICON" >/dev/null 2>&1 || true
+      ensure_icon
       if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
         exit 0
       fi
@@ -497,7 +537,7 @@ if [[ -d "$HOST_APP" && "$HOST_APP" != "$RUNTIME_APP" ]]; then
   fi
 fi
 
-"$ENSURE_ICON" >/dev/null 2>&1 || true
+ensure_icon
 if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
   exit 0
 fi
@@ -666,6 +706,7 @@ cmd_create() {
   local runtime_root=""
   local custom_glyph=""
   local keep_icon_png=""
+  local bundle_id_arg=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -678,6 +719,7 @@ cmd_create() {
       --runtime-root) runtime_root="${2:-}"; shift 2 ;;
       --glyph)        custom_glyph="${2:-}"; shift 2 ;;
       --icon-png)     keep_icon_png="${2:-}"; shift 2 ;;
+      --bundle-id)    bundle_id_arg="${2:-}"; shift 2 ;;
       -h|--help)      usage; exit 0 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
@@ -713,6 +755,7 @@ cmd_create() {
   local bundle_slug
   bundle_slug="$(sanitize_bundle_id "$app_name")"
   local bundle_id="local.antigravity-icon-kit.${bundle_slug:-custom}"
+  [[ -n "$bundle_id_arg" ]] && bundle_id="$bundle_id_arg"
 
   # Build into a hidden staging bundle next to the target, then swap it in. A failed build
   # leaves the existing launcher untouched, and stale files from older launchers never linger.
@@ -1059,6 +1102,10 @@ cmd_adopt() {
   local glyph="$src_app/Contents/Resources/antigravity_mark.png"
   local old_icon="$src_app/Contents/Resources/AppIcon.png"
   local args=(--profile "$profile" --name "$app_name" --out-dir "$out_dir" --host-app "$host_app" --runtime-root "$runtime_root")
+  # Keep the bundle id: macOS ties App Management, notification and Dock settings to it.
+  local old_id
+  old_id="$(/usr/bin/defaults read "$src_app/Contents/Info.plist" CFBundleIdentifier 2>/dev/null || true)"
+  [[ "$old_id" =~ ^[A-Za-z0-9.-]+$ ]] && args+=(--bundle-id "$old_id")
   [[ -f "$glyph" ]] && args+=(--glyph "$glyph")
   [[ -n "$badge" ]] && args+=(--badge "$badge")
   local icon_note
@@ -1077,6 +1124,7 @@ cmd_adopt() {
   echo "  Profile: $profile ($(profiles_root)/$profile)"
   echo "  Runtime: $runtime_root/$app_name.app"
   echo "  Icon:    $icon_note"
+  echo "  Bundle:  ${old_id:-new id}"
   echo "  Old bundle will move to: $(backup_root)/"
   if [[ "$dry_run" -eq 1 ]]; then
     echo "Dry run: nothing changed."
