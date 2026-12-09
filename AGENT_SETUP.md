@@ -23,12 +23,29 @@ ls -d /Applications/Antigravity.app ~/Applications/Antigravity.app 2>/dev/null |
 curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
+The installer always targets the user's real home folder (resolved with `dscl`), even if you run inside an isolated ParaGravity profile where `$HOME` points elsewhere. It also links the CLI and copies the plugin into every existing profile, so you do not need to install per account.
+
 Verify installation:
 
 ```bash
 ~/.local/bin/agy-icon doctor
 ~/.local/bin/agy-icon presets
 ```
+
+## Step 2.5: Check for launchers made earlier
+
+```bash
+~/.local/bin/agy-icon list
+```
+
+If the output has an "Unmanaged launchers" section, the user already has a hand-made or pre-0.4 launcher. Show them the dry run first, then adopt it only after they agree (same path, Dock pin keeps working, old bundle is moved to a backup folder):
+
+```bash
+~/.local/bin/agy-icon adopt "/Applications/Antigravity <profile>.app" --dry-run
+~/.local/bin/agy-icon adopt "/Applications/Antigravity <profile>.app"
+```
+
+Do not create a second launcher for a profile that already has one.
 
 ## Step 3: Ask the user two quick questions (if not already specified)
 
@@ -57,7 +74,7 @@ Multi-account isolation uses [ParaGravity](https://github.com/edison-land/paragr
    ```
    If not installed, ask the user for confirmation before installing ParaGravity from `https://github.com/edison-land/paragravity`.
 
-2. Run the one-command multi-account setup (creates ParaGravity profile if missing, clones a signed runtime copy, builds the custom-colored launcher in `/Applications`, and flushes Finder/Launchpad/Dock icon caches):
+2. Run the one-command multi-account setup (creates ParaGravity profile if missing, clones a signed runtime copy, builds the custom-colored launcher in `/Applications`, links Skills + the agy-icon CLI and plugin into the profile, and flushes Finder/Launchpad/Dock icon caches):
    ```bash
    ~/.local/bin/agy-icon setup-profile work --color aurora --badge WORK
    ```

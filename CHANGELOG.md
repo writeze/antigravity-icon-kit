@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- `agy-icon adopt <Launcher.app>` takes over launchers made by hand or before 0.4 (no `launcher.conf`). It reads the profile from the old `pgrav launch <name>` line, keeps the current icon unless `--color` is given, keeps the same path so Dock pins keep working, and moves the old bundle to a backup folder. `--dry-run` shows what it detects without changing anything.
+- `agy-icon list` and `agy-icon doctor` point out unmanaged launchers and print the matching `adopt` command. `doctor` also warns when it runs inside an isolated profile.
+- `setup-profile` links Skills, the `agy-icon` CLI and the plugin into the new profile (`--no-link` to skip).
+- Profile launchers show one macOS notification after syncing a new Antigravity version. Dialogs follow the system language (Chinese or English) and pass text to `osascript` as arguments instead of building AppleScript strings.
+- Environment overrides `PARAGRAVITY_PROFILES_DIR`, `AGY_ICON_PGRAV` and `AGY_ICON_BACKUP_DIR`.
+
+### Changed
+- `install.sh` and `install-plugin` install into the real home folder (resolved with `dscl`), not `$HOME`, so running them from an agent inside a ParaGravity window no longer hides the tool from the main account. Both then distribute to every existing profile (`--no-profiles` to skip).
+- `create` builds the launcher in a hidden staging bundle and swaps it in only after signing. A failed build leaves the existing launcher untouched, files from older launchers no longer linger, and the previous bundle goes to `~/Library/Application Support/antigravity-icon-kit/backups/` instead of being overwritten.
+- Launchers store `PROFILES_DIR` and `PGRAV` in `launcher.conf`; `recolor` keeps them.
+
+### Fixed
+- The smoke tests no longer touch real ParaGravity profiles on a Mac that has `pgrav` installed. They now run in a temporary profiles root with a fake `pgrav` path. 13 tests (was 11).
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

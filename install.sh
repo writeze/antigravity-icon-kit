@@ -1,9 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 
+# Use the account's real home. Inside a ParaGravity window $HOME points at the isolated profile,
+# and installing there would hide agy-icon from the main account and every other profile.
+REAL_HOME="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}' || true)"
+REAL_HOME="${REAL_HOME:-$HOME}"
+PROFILES_DIR="${PARAGRAVITY_PROFILES_DIR:-$REAL_HOME/.antigravity-profiles}"
+
 REPO_URL="${AGY_ICON_REPO:-https://github.com/writeze/antigravity-icon-kit.git}"
-INSTALL_DIR="${AGY_ICON_HOME:-$HOME/.local/share/antigravity-icon-kit}"
-BIN_DIR="${AGY_ICON_BIN:-$HOME/.local/bin}"
+INSTALL_DIR="${AGY_ICON_HOME:-$REAL_HOME/.local/share/antigravity-icon-kit}"
+BIN_DIR="${AGY_ICON_BIN:-$REAL_HOME/.local/bin}"
 WITH_PLUGIN=0
 
 for arg in "$@"; do
@@ -11,7 +17,7 @@ for arg in "$@"; do
     --plugin) WITH_PLUGIN=1 ;;
     -h|--help)
       echo "Usage: install.sh [--plugin]"
-      echo "  --plugin  Also install as an Antigravity plugin into ~/.gemini/config/plugins/antigravity-icon-kit"
+      echo "  --plugin  Also install the Antigravity plugin for the main account and every ParaGravity profile"
       exit 0
       ;;
   esac
@@ -35,6 +41,16 @@ fi
 
 /bin/chmod 755 "$INSTALL_DIR/bin/agy-icon"
 /bin/ln -sf "$INSTALL_DIR/bin/agy-icon" "$BIN_DIR/agy-icon"
+
+# Make the same CLI available inside every ParaGravity profile ($HOME/.local/bin there).
+if [[ -d "$PROFILES_DIR" ]]; then
+  for profile_home in "$PROFILES_DIR"/*/home; do
+    [[ -d "$profile_home" ]] || continue
+    /bin/mkdir -p "$profile_home/.local/bin"
+    /bin/ln -sf "$BIN_DIR/agy-icon" "$profile_home/.local/bin/agy-icon"
+    echo "Linked agy-icon into profile: $profile_home/.local/bin/agy-icon"
+  done
+fi
 
 if [[ "$WITH_PLUGIN" -eq 1 ]]; then
   "$BIN_DIR/agy-icon" install-plugin

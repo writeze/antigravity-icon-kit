@@ -42,7 +42,7 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 - Extracts the native `1024×1024` transparent foreground mark directly from your local `Antigravity.app` `Assets.car` at runtime (with an automatic `icon.icns` un-matting fallback for future releases; no copyrighted artwork is bundled in this repository).
 - Renders a native macOS squircle icon in any solid `#RRGGBB`, dual-stop gradient `#RRGGBB,#RRGGBB`, or built-in preset, with an optional frosted pill badge (`--badge WORK`) for multi-account clarity.
 - Applies the icon via top-level `Icon\r` + `FinderInfo`, leaving Google's original code signature valid (`codesign --verify -v` passes).
-- Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes).
+- Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes). After syncing a new Antigravity version it shows one system notification; error dialogs follow the system language (Chinese or English).
 - Includes `agy-icon flush-cache` and automatic `CFBundleVersion` bumping so Finder, Launchpad/Apps, Spotlight, and Dock always stay in sync.
 
 ## Requirements
@@ -62,6 +62,8 @@ curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/i
 
 Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations.
 
+Install once, use from every account: the installer always writes to your real home folder, even when you run it from an agent inside an isolated profile window (where `$HOME` points at the profile). It then links `agy-icon` into each ParaGravity profile's `~/.local/bin` and copies the plugin into each profile. Profiles created later with `setup-profile` get the CLI, plugin, and Skills automatically.
+
 ### Manual clone
 
 ```bash
@@ -80,6 +82,22 @@ Creates the ParaGravity isolated profile (if needed), clones a signed runtime co
 ```bash
 agy-icon setup-profile work --color aurora --badge WORK
 ```
+
+The new profile also gets your Skills, the `agy-icon` CLI, and the plugin linked in. Pass `--no-link` to skip that.
+
+### Take over a launcher you made earlier (`adopt`)
+
+Launchers made by hand or before 0.4 have no `launcher.conf`, so `list` and `sync` used to skip them. `agy-icon list` and `agy-icon doctor` now point them out, and `adopt` converts them in place:
+
+```bash
+agy-icon adopt "/Applications/Antigravity work.app" --dry-run   # show what it detects, change nothing
+agy-icon adopt "/Applications/Antigravity work.app"             # keep the current icon
+agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
+```
+
+- The profile name is read from the old launch script (`pgrav launch <name>`); pass `--profile` if it cannot be detected.
+- The path stays the same, so a Dock pin keeps working. The old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/backups/`, not deleted.
+- Without `--color`, the current icon is kept and the color is recorded as `custom`; `recolor` then needs `--color`.
 
 ### Instance sync, skill sync, and shared files across accounts
 

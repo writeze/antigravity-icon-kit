@@ -1,6 +1,6 @@
 ---
 name: antigravity-icon
-description: Create, badge, recolor, list, and sync update-proof custom macOS app icons for Google Antigravity (both single-instance and ParaGravity multi-profile setups) with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, add a profile badge, fix an icon that reverted after an app update, or manage distinct colored launchers for multiple Antigravity accounts.
+description: Create, adopt, badge, recolor, list, and sync update-proof custom macOS app icons for Google Antigravity (both single-instance and ParaGravity multi-profile setups) with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, add a profile badge, fix an icon that reverted after an app update, or manage distinct colored launchers for multiple Antigravity accounts.
 ---
 
 # Antigravity Icon Kit (macOS)
@@ -17,7 +17,17 @@ Use this skill to customize Antigravity macOS app icons without breaking Google'
 
 Resolve `<plugin-root>` from the directory containing this `SKILL.md` (`../../bin/agy-icon`).
 
+When you run inside an isolated ParaGravity profile, `$HOME` is the profile folder. `agy-icon` resolves the real home with `dscl` for installs, backups, and ParaGravity paths, so the same commands work from any account.
+
 ## Workflow
+
+0. **Check for unmanaged launchers first.** If `list` shows an "Unmanaged launchers" section, offer `adopt` instead of creating a second launcher. Run it with `--dry-run`, show the user the output, and adopt only after they agree:
+   ```bash
+   "<plugin-root>/bin/agy-icon" adopt "/Applications/Antigravity work.app" --dry-run
+   "<plugin-root>/bin/agy-icon" adopt "/Applications/Antigravity work.app"            # keeps current icon
+   "<plugin-root>/bin/agy-icon" adopt "/Applications/Antigravity work.app" --color dusk # re-render
+   ```
+   The path stays the same (Dock pin keeps working) and the old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/backups/`.
 
 1. **Inspect environment or existing launchers if helpful**
    ```bash

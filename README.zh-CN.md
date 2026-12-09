@@ -42,7 +42,7 @@
 - 运行时直接从本机 `Antigravity.app` 的 `Assets.car` 提取 1024×1024 透明前景图形（未来若图层改名会自动回退到 `icon.icns` 去白底提取），仓库内不包含任何第三方图标素材。
 - 使用本机 `clang` 编译原生 Objective-C 辅助程序，支持纯色 `#RRGGBB`、双色渐变 `#RRGGBB,#RRGGBB` 和可选的右下角文字角标（`--badge WORK`）。
 - 通过顶层 `Icon\r` 与 `FinderInfo` 应用图标，不修改签名包内部文件，`codesign --verify -v` 校验保持通过。
-- 生成独立的 `.app` 启动器，只在点击打开软件时检查版本同步和图标状态，启动完成后立即退出，没有后台常驻进程。
+- 生成独立的 `.app` 启动器，只在点击打开软件时检查版本同步和图标状态，启动完成后立即退出，没有后台常驻进程。同步到新版本后弹一条系统通知；出错提示按系统语言显示中文或英文。
 - 内置 `agy-icon flush-cache` 和换色自动递增版本号，保证访达、启动台、聚焦搜索和程序坞显示完全一致。
 
 ## 环境要求
@@ -62,6 +62,8 @@ curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/i
 
 去掉 `--plugin` 则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。
 
+装一次，所有账号都能用：安装脚本总是装到你的真实用户目录，即使是在分身窗口里让 Agent 执行（这时 `$HOME` 指向分身目录）。装完后会把 `agy-icon` 软链接到每个 ParaGravity 分身的 `~/.local/bin`，并把插件复制进每个分身。之后用 `setup-profile` 新建的分身会自动带上命令行、插件和 Skills。
+
 ### 手动克隆
 
 ```bash
@@ -80,6 +82,22 @@ cd antigravity-icon-kit
 ```bash
 agy-icon setup-profile work --color aurora --badge WORK
 ```
+
+新分身会自动链接主账号的 Skills、`agy-icon` 命令和插件。不需要时加 `--no-link`。
+
+### 接管以前做的启动器（`adopt`）
+
+手动做的或 0.4 之前生成的启动器没有 `launcher.conf`，`list` 和 `sync` 以前会跳过它们。现在 `agy-icon list` 和 `agy-icon doctor` 会把它们列出来，用 `adopt` 原地接管：
+
+```bash
+agy-icon adopt "/Applications/Antigravity work.app" --dry-run   # 只显示识别结果，不做改动
+agy-icon adopt "/Applications/Antigravity work.app"             # 保留现有图标
+agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
+```
+
+- 分身名从旧启动脚本里的 `pgrav launch <名字>` 读取；读不到时用 `--profile` 指定。
+- 路径不变，程序坞里固定的图标照常可用。旧包移到 `~/Library/Application Support/antigravity-icon-kit/backups/`，不会删除。
+- 不传 `--color` 时保留现有图标，颜色记为 `custom`；之后用 `recolor` 改色需要带 `--color`。
 
 ### 实例同步、Skill 同步与共享文件
 

@@ -13,9 +13,14 @@ Usage:
   agy-icon create --color <hex|hex1,hex2|preset> [options]
       Create a self-healing macOS launcher .app that keeps your custom icon across updates.
 
-  agy-icon setup-profile <name> --color <hex|hex1,hex2|preset> [--badge <text>] [--name <AppName>]
+  agy-icon setup-profile <name> --color <hex|hex1,hex2|preset> [--badge <text>] [--name <AppName>] [--no-link]
       One-command MultiClaude-style setup: ensures ParaGravity profile, syncs isolated runtime copy,
-      creates custom-colored launcher .app, and refreshes macOS icon caches.
+      creates custom-colored launcher .app, links Skills + agy-icon CLI/plugin into the new profile,
+      and refreshes macOS icon caches.
+
+  agy-icon adopt <Launcher.app> [--profile <name>] [--color <spec>] [--badge <text>] [--dry-run]
+      Take over a launcher made by hand or before agy-icon 0.4 (no launcher.conf). Same path, so a
+      Dock pin keeps working; keeps the current icon unless --color is given; old bundle is backed up.
 
   agy-icon recolor <launcher.app> [--color <hex|hex1,hex2|preset>] [--badge <text> | --clear-badge]
       Change the icon color and/or pill badge of an existing launcher .app and its target runtime.
@@ -41,11 +46,17 @@ Usage:
   agy-icon reset <App.app>
       Remove the custom Icon\r override from an .app bundle.
 
-  agy-icon install-plugin [--plugin-dir <path>]
-      Install this repository into Antigravity's global plugins directory (~/.gemini/config/plugins).
+  agy-icon install-plugin [--plugin-dir <path>] [--profiles-dir <dir>] [--no-profiles]
+      Install the plugin into the main account (~/.gemini/config/plugins, real home even when run
+      inside a profile) and copy it into every ParaGravity profile.
 
   agy-icon doctor
-      Check macOS environment, clang, Antigravity.app, and ParaGravity availability.
+      Check macOS environment, clang, Antigravity.app, ParaGravity, and unmanaged launchers.
+
+Environment overrides (mainly for tests):
+  PARAGRAVITY_PROFILES_DIR  profiles root (default ~/.antigravity-profiles)
+  AGY_ICON_PGRAV            pgrav path (default ~/.local/bin/pgrav)
+  AGY_ICON_BACKUP_DIR       where replaced bundles go (default ~/Library/Application Support/antigravity-icon-kit/backups)
 
   agy-icon presets
       List built-in solid and gradient color presets.
@@ -134,6 +145,65 @@ real_home() {
   local h
   h="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}' || true)"
   echo "${h:-$HOME}"
+}
+
+# ParaGravity profiles root. Honors PARAGRAVITY_PROFILES_DIR so tests never touch real profiles.
+profiles_root() {
+  echo "${PARAGRAVITY_PROFILES_DIR:-$(real_home)/.antigravity-profiles}"
+}
+
+pgrav_bin() {
+  echo "${AGY_ICON_PGRAV:-$(real_home)/.local/bin/pgrav}"
+}
+
+backup_root() {
+  echo "${AGY_ICON_BACKUP_DIR:-$(real_home)/Library/Application Support/antigravity-icon-kit/backups}"
+}
+
+# Move an existing bundle aside instead of deleting it. Prints the backup path.
+backup_bundle() {
+  local src="$1"
+  local dest_dir
+  dest_dir="$(backup_root)"
+  /bin/mkdir -p "$dest_dir"
+  local dest="$dest_dir/$(basename "$src" .app)-$(/bin/date +%Y%m%d-%H%M%S)-$$.app"
+  /bin/mv "$src" "$dest"
+  echo "$dest"
+}
+
+# Profile homes under the profiles root (one per line).
+list_profile_homes() {
+  local root
+  root="$(profiles_root)"
+  [[ -d "$root" ]] || return 0
+  local p
+  for p in "$root"/*/home; do
+    [[ -d "$p" ]] && printf '%s\n' "$p"
+  done
+  return 0
+}
+
+# Launchers made by hand or by pre-0.4 scripts: Antigravity*.app bundles with a launch script
+# that calls ParaGravity but no launcher.conf, so agy-icon cannot manage them yet.
+find_legacy_launchers() {
+  local search_dirs=()
+  if [[ $# -gt 0 && -n "$1" ]]; then
+    search_dirs=("$1")
+  else
+    search_dirs=("/Applications" "$(real_home)/Applications")
+  fi
+  local d app
+  for d in "${search_dirs[@]}"; do
+    [[ -d "$d" ]] || continue
+    for app in "$d"/*.app; do
+      [[ -d "$app" ]] || continue
+      [[ -f "$app/Contents/Resources/launcher.conf" ]] && continue
+      [[ -f "$app/Contents/MacOS/launch" ]] || continue
+      /usr/bin/grep -qE 'pgrav|antigravity-profiles' "$app/Contents/MacOS/launch" 2>/dev/null || continue
+      printf '%s\n' "$app"
+    done
+  done
+  return 0
 }
 
 detect_host_app() {
@@ -329,13 +399,28 @@ source "$CONF"
 REAL_HOME="$(/usr/bin/dscl . -read "/Users/$(/usr/bin/id -un)" NFSHomeDirectory 2>/dev/null | /usr/bin/awk '{print $2}' || true)"
 REAL_HOME="${REAL_HOME:-$HOME}"
 
+# Messages follow the system language (Chinese or English).
+IS_ZH=0
+case "$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/awk 'NR==2{print; exit}')" in
+  *zh*) IS_ZH=1 ;;
+esac
+say() { if [[ "$IS_ZH" -eq 1 ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+alert() {
+  if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
+    printf '%s\n' "$1" >&2
+    return 0
+  fi
+  /usr/bin/osascript -e 'on run argv' -e 'display alert (item 1 of argv)' -e 'end run' "$1" >/dev/null 2>&1 || true
+}
+notify() {
+  [[ "$SYNC_ONLY" == "--sync-only" ]] && return 0
+  /usr/bin/osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' \
+    "${APP_NAME:-Antigravity}" "$1" >/dev/null 2>&1 || true
+}
+
 if [[ "$MODE" == "single" ]]; then
   if [[ ! -d "$HOST_APP" ]]; then
-    if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
-      echo "Host app not found: $HOST_APP" >&2
-      exit 1
-    fi
-    /usr/bin/osascript -e "display alert \"Host app not found: $HOST_APP\""
+    alert "$(say "找不到 Antigravity：$HOST_APP" "Antigravity not found: $HOST_APP")"
     exit 1
   fi
   "$ENSURE_ICON" >/dev/null 2>&1 || true
@@ -347,9 +432,10 @@ fi
 
 # Multi-profile mode (ParaGravity)
 BINARY="$RUNTIME_APP/Contents/MacOS/Antigravity"
-PROFILE_DIR="$REAL_HOME/.antigravity-profiles/$PROFILE"
-PGRAV="$REAL_HOME/.local/bin/pgrav"
-export PARAGRAVITY_PROFILES_DIR="$REAL_HOME/.antigravity-profiles"
+PROFILES_DIR="${PROFILES_DIR:-$REAL_HOME/.antigravity-profiles}"
+PROFILE_DIR="$PROFILES_DIR/$PROFILE"
+PGRAV="${PGRAV:-$REAL_HOME/.local/bin/pgrav}"
+export PARAGRAVITY_PROFILES_DIR="$PROFILES_DIR"
 
 if [[ -r "$PROFILE_DIR/run.pid" ]]; then
   PID="$(/bin/cat "$PROFILE_DIR/run.pid")"
@@ -364,7 +450,8 @@ if [[ -r "$PROFILE_DIR/run.pid" ]]; then
         "$HELPER" activate "$PID" || true
         exit 0
       fi
-      /usr/bin/osascript -e "display alert \"Profile '$PROFILE' is still running from another app bundle. Quit it first, then open $APP_NAME.\""
+      alert "$(say "账号 $PROFILE 还开着一个旧入口的窗口。先退出它（⌘Q），再打开 $APP_NAME。" \
+        "Profile '$PROFILE' is still running from another app bundle. Quit it first (⌘Q), then open $APP_NAME.")"
       exit 1
     fi
   fi
@@ -385,9 +472,13 @@ if [[ -d "$HOST_APP" && "$HOST_APP" != "$RUNTIME_APP" ]]; then
       if [[ -x "$TMP_APP/Contents/MacOS/Antigravity" ]]; then
         OLD_APP="$RUNTIME_ROOT/.old.$$.app"
         /bin/rm -rf "$OLD_APP"
-        [[ -d "$RUNTIME_APP" ]] && /bin/mv "$RUNTIME_APP" "$OLD_APP"
+        HAD_RUNTIME=0
+        [[ -d "$RUNTIME_APP" ]] && HAD_RUNTIME=1 && /bin/mv "$RUNTIME_APP" "$OLD_APP"
         /bin/mv "$TMP_APP" "$RUNTIME_APP"
         /bin/rm -rf "$OLD_APP"
+        if [[ "$HAD_RUNTIME" -eq 1 && -n "$HOST_VER" ]]; then
+          notify "$(say "已同步到 Antigravity $HOST_VER，图标已保留。" "Synced to Antigravity $HOST_VER. Custom icon kept.")"
+        fi
       else
         /bin/rm -rf "$TMP_APP"
       fi
@@ -402,13 +493,21 @@ if [[ "$SYNC_ONLY" == "--sync-only" ]]; then
   exit 0
 fi
 
-if [[ ! -x "$BINARY" || ! -x "$PGRAV" ]]; then
-  /usr/bin/osascript -e "display alert \"Missing runtime copy or ParaGravity (~/.local/bin/pgrav) for profile '$PROFILE'.\""
+if [[ ! -x "$BINARY" ]]; then
+  alert "$(say "找不到账号 $PROFILE 的运行副本。请确认 $HOST_APP 存在，再打开一次。" \
+    "Runtime copy for profile '$PROFILE' is missing. Make sure $HOST_APP exists, then open again.")"
+  exit 1
+fi
+if [[ ! -x "$PGRAV" ]]; then
+  alert "$(say "没装 ParaGravity（~/.local/bin/pgrav），无法隔离账号 $PROFILE。" \
+    "ParaGravity (~/.local/bin/pgrav) is not installed, so profile '$PROFILE' cannot be isolated.")"
   exit 1
 fi
 
+/bin/mkdir -p "$PROFILE_DIR"
 if ! "$PGRAV" launch "$PROFILE" --app "$BINARY" >"$PROFILE_DIR/standalone-launcher.log" 2>&1; then
-  /usr/bin/osascript -e "display alert \"Failed to launch Antigravity profile '$PROFILE'. Check standalone-launcher.log.\""
+  alert "$(say "账号 $PROFILE 启动失败。日志：$PROFILE_DIR/standalone-launcher.log" \
+    "Failed to launch profile '$PROFILE'. Log: $PROFILE_DIR/standalone-launcher.log")"
   exit 1
 fi
 EOF
@@ -455,6 +554,9 @@ if [[ -f "$CONF" ]]; then
     printf 'PROFILE=%q\n' "${PROFILE:-}"
     printf 'RUNTIME_ROOT=%q\n' "${RUNTIME_ROOT:-}"
     printf 'RUNTIME_APP=%q\n' "${RUNTIME_APP:-}"
+    [[ -n "${PROFILES_DIR:-}" ]] && printf 'PROFILES_DIR=%q\n' "$PROFILES_DIR"
+    [[ -n "${PGRAV:-}" ]] && printf 'PGRAV=%q\n' "$PGRAV"
+    true
   } > "$CONF"
 fi
 
@@ -554,6 +656,7 @@ cmd_create() {
   host_app="$(detect_host_app)"
   local runtime_root=""
   local custom_glyph=""
+  local keep_icon_png=""
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -565,17 +668,21 @@ cmd_create() {
       --host-app)     host_app="${2:-}"; shift 2 ;;
       --runtime-root) runtime_root="${2:-}"; shift 2 ;;
       --glyph)        custom_glyph="${2:-}"; shift 2 ;;
+      --icon-png)     keep_icon_png="${2:-}"; shift 2 ;;
       -h|--help)      usage; exit 0 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
   done
 
-  if [[ -z "$color_arg" ]]; then
+  local color_spec
+  if [[ -n "$color_arg" ]]; then
+    color_spec="$(resolve_color "$color_arg")"
+  elif [[ -n "$keep_icon_png" ]]; then
+    color_spec="custom"
+  else
     echo "Error: --color is required." >&2
     exit 2
   fi
-  local color_spec
-  color_spec="$(resolve_color "$color_arg")"
 
   local mode="single"
   if [[ -n "$profile" ]]; then
@@ -588,7 +695,7 @@ cmd_create() {
     [[ -z "$app_name" ]] && app_name="Antigravity Custom"
   fi
 
-  local launcher_app="$out_dir/$app_name.app"
+  local final_app="$out_dir/$app_name.app"
   local runtime_app=""
   if [[ "$mode" == "profile" ]]; then
     runtime_app="$runtime_root/$app_name.app"
@@ -598,6 +705,13 @@ cmd_create() {
   bundle_slug="$(sanitize_bundle_id "$app_name")"
   local bundle_id="local.antigravity-icon-kit.${bundle_slug:-custom}"
 
+  # Build into a hidden staging bundle next to the target, then swap it in. A failed build
+  # leaves the existing launcher untouched, and stale files from older launchers never linger.
+  /bin/mkdir -p "$out_dir"
+  local launcher_app="$out_dir/.agy-icon-staging-$$.app"
+  AGY_STAGING="$launcher_app"
+  trap '[[ -n "${AGY_STAGING:-}" ]] && /bin/rm -rf "$AGY_STAGING"' EXIT
+  /bin/rm -rf "$launcher_app"
   /bin/mkdir -p "$launcher_app/Contents/MacOS" "$launcher_app/Contents/Resources"
 
   local helper_bin="$launcher_app/Contents/MacOS/agy-icon-helper"
@@ -617,7 +731,9 @@ cmd_create() {
 
   local icon_png="$launcher_app/Contents/Resources/AppIcon.png"
   local icon_icns="$launcher_app/Contents/Resources/AppIcon.icns"
-  if [[ -n "$badge" ]]; then
+  if [[ "$color_spec" == "custom" ]]; then
+    /bin/cp "$keep_icon_png" "$icon_png"
+  elif [[ -n "$badge" ]]; then
     "$helper_bin" render-icon "$glyph_png" "$color_spec" "$icon_png" "$badge"
   else
     "$helper_bin" render-icon "$glyph_png" "$color_spec" "$icon_png"
@@ -660,20 +776,34 @@ EOF
     printf 'PROFILE=%q\n' "$profile"
     printf 'RUNTIME_ROOT=%q\n' "$runtime_root"
     printf 'RUNTIME_APP=%q\n' "$runtime_app"
+    if [[ "$mode" == "profile" ]]; then
+      printf 'PROFILES_DIR=%q\n' "$(profiles_root)"
+      printf 'PGRAV=%q\n' "$(pgrav_bin)"
+    fi
   } > "$launcher_app/Contents/Resources/launcher.conf"
 
   write_ensure_icon_script "$launcher_app/Contents/MacOS/ensure-icon"
   write_launch_script "$launcher_app/Contents/MacOS/launch"
   write_set_color_script "$launcher_app/Contents/MacOS/set-icon-color"
 
-  "$helper_bin" clear-icon "$launcher_app" >/dev/null 2>&1 || true
-  /bin/rm -f "$launcher_app/Icon"$'\r'
   /usr/bin/codesign --force --deep --sign - "$launcher_app" >/dev/null
-  stamp_custom_icon "$helper_bin" "$icon_png" "$launcher_app"
+
+  # Same path as before, so a launcher pinned in the Dock keeps working.
+  local backup_path=""
+  if [[ -e "$final_app" ]]; then
+    backup_path="$(backup_bundle "$final_app")"
+  fi
+  /bin/mv "$launcher_app" "$final_app"
+  AGY_STAGING=""
+  launcher_app="$final_app"
+  helper_bin="$launcher_app/Contents/MacOS/agy-icon-helper"
+
+  stamp_custom_icon "$helper_bin" "$launcher_app/Contents/Resources/AppIcon.png" "$launcher_app"
 
   "$launcher_app/Contents/MacOS/ensure-icon" --force || true
 
   echo "Created launcher: $launcher_app"
+  [[ -n "$backup_path" ]] && echo "  Previous bundle moved to: $backup_path"
   echo "  Mode:  $mode"
   echo "  Color: $color_spec"
   [[ -n "$badge" ]] && echo "  Badge: $badge"
@@ -725,8 +855,8 @@ cmd_recolor() {
   if [[ -n "$color_arg" ]]; then
     final_color="$(resolve_color "$color_arg")"
   fi
-  if [[ -z "$final_color" ]]; then
-    echo "Error: --color is required (no previous color recorded)." >&2
+  if [[ -z "$final_color" || "$final_color" == "custom" ]]; then
+    echo "Error: --color is required (this launcher has no recorded color, e.g. it was adopted with its original icon)." >&2
     exit 2
   fi
 
@@ -849,9 +979,101 @@ cmd_list() {
       "$target"
   done < <(find_launchers "$custom_dir")
 
-  if [[ "$found" -eq 0 ]]; then
+  local legacy=0
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    if [[ "$legacy" -eq 0 ]]; then
+      [[ "$found" -gt 0 ]] && echo ""
+      echo "Unmanaged launchers (made before agy-icon 0.4, not synced by 'agy-icon sync'):"
+    fi
+    legacy=$((legacy + 1))
+    printf '  %s\n    -> agy-icon adopt "%s"\n' "$app" "$app"
+  done < <(find_legacy_launchers "$custom_dir")
+
+  if [[ "$found" -eq 0 && "$legacy" -eq 0 ]]; then
     echo "No agy-icon launchers found."
   fi
+}
+
+cmd_adopt() {
+  local src_app="${1:-}"
+  if [[ -z "$src_app" || "$src_app" == -* ]]; then
+    echo "Usage: agy-icon adopt <Launcher.app> [--profile <name>] [--color <spec>] [--badge <text>] [--dry-run]" >&2
+    exit 2
+  fi
+  shift
+  local profile="" color_arg="" badge="" runtime_root="" dry_run=0
+  local host_app
+  host_app="$(detect_host_app)"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --profile)      profile="${2:-}"; shift 2 ;;
+      --color)        color_arg="${2:-}"; shift 2 ;;
+      --badge)        badge="${2:-}"; shift 2 ;;
+      --runtime-root) runtime_root="${2:-}"; shift 2 ;;
+      --host-app)     host_app="${2:-}"; shift 2 ;;
+      --dry-run)      dry_run=1; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [[ ! -d "$src_app" ]]; then
+    echo "Error: not found: $src_app" >&2
+    exit 1
+  fi
+  src_app="$(cd "$src_app" && pwd)"
+  if [[ -f "$src_app/Contents/Resources/launcher.conf" ]]; then
+    echo "Already managed by agy-icon: $src_app (use 'agy-icon recolor' to change it)."
+    return 0
+  fi
+
+  local out_dir app_name
+  out_dir="$(dirname "$src_app")"
+  app_name="$(basename "$src_app" .app)"
+
+  # Profile name: --profile, else the name the old script passes to 'pgrav launch', else the app name suffix.
+  if [[ -z "$profile" && -f "$src_app/Contents/MacOS/launch" ]]; then
+    profile="$(/usr/bin/sed -nE 's/.*pgrav"?[[:space:]]+launch[[:space:]]+"?([A-Za-z0-9._-]+)"?[[:space:]].*/\1/p' \
+      "$src_app/Contents/MacOS/launch" | /usr/bin/head -1)"
+    [[ "$profile" == \$* ]] && profile=""
+  fi
+  if [[ -z "$profile" && "$app_name" == "Antigravity "* ]]; then
+    profile="${app_name#Antigravity }"
+  fi
+  if [[ ! "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+    echo "Error: cannot tell which ParaGravity profile '$src_app' opens. Pass --profile <name>." >&2
+    exit 2
+  fi
+
+  [[ -z "$runtime_root" ]] && runtime_root="$(real_home)/Library/Application Support/$app_name/Runtimes.noindex"
+
+  local glyph="$src_app/Contents/Resources/antigravity_mark.png"
+  local old_icon="$src_app/Contents/Resources/AppIcon.png"
+  local args=(--profile "$profile" --name "$app_name" --out-dir "$out_dir" --host-app "$host_app" --runtime-root "$runtime_root")
+  [[ -f "$glyph" ]] && args+=(--glyph "$glyph")
+  [[ -n "$badge" ]] && args+=(--badge "$badge")
+  local icon_note
+  if [[ -n "$color_arg" ]]; then
+    args+=(--color "$color_arg")
+    icon_note="re-render with $color_arg"
+  elif [[ -f "$old_icon" ]]; then
+    args+=(--icon-png "$old_icon")
+    icon_note="keep current icon"
+  else
+    echo "Error: '$src_app' has no AppIcon.png to keep. Pass --color." >&2
+    exit 2
+  fi
+
+  echo "Adopting $src_app"
+  echo "  Profile: $profile ($(profiles_root)/$profile)"
+  echo "  Runtime: $runtime_root/$app_name.app"
+  echo "  Icon:    $icon_note"
+  echo "  Old bundle will move to: $(backup_root)/"
+  if [[ "$dry_run" -eq 1 ]]; then
+    echo "Dry run: nothing changed."
+    return 0
+  fi
+  cmd_create "${args[@]}"
 }
 
 cmd_sync() {
@@ -904,22 +1126,52 @@ cmd_reset() {
   echo "Reset custom icon for $target_app"
 }
 
-cmd_install_plugin() {
-  local plugin_dir="$HOME/.gemini/config/plugins/antigravity-icon-kit"
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --plugin-dir) plugin_dir="${2:-}"; shift 2 ;;
-      *) echo "Unknown option: $1" >&2; exit 2 ;;
-    esac
-  done
-
+copy_plugin_to() {
+  local plugin_dir="$1"
   /bin/mkdir -p "$plugin_dir"
+  local item
   for item in plugin.json README.md README.zh-CN.md LICENSE assets skills bin src; do
     /bin/rm -rf "${plugin_dir:?}/$item"
     /usr/bin/ditto "$ROOT_DIR/$item" "$plugin_dir/$item"
   done
   /bin/chmod 755 "$plugin_dir/bin/agy-icon"
+}
+
+# Copy the plugin into one ParaGravity profile home, if that profile already has Antigravity config.
+plugin_into_profile() {
+  local home="$1"
+  [[ -d "$home/.gemini/config" ]] || return 0
+  local dest="$home/.gemini/config/plugins/antigravity-icon-kit"
+  [[ "$dest" -ef "$ROOT_DIR" ]] && return 0
+  copy_plugin_to "$dest"
+  echo "  + profile: $dest"
+}
+
+cmd_install_plugin() {
+  # Always the real account home: inside a ParaGravity window $HOME points at the profile.
+  local plugin_dir="$(real_home)/.gemini/config/plugins/antigravity-icon-kit"
+  local explicit_dir=0 to_profiles=1 profiles_given=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --plugin-dir)   plugin_dir="${2:-}"; explicit_dir=1; shift 2 ;;
+      --profiles-dir) export PARAGRAVITY_PROFILES_DIR="${2:-}"; profiles_given=1; shift 2 ;;
+      --no-profiles)  to_profiles=0; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+  # A custom --plugin-dir alone means a one-off copy; spread to profiles only when asked.
+  [[ "$explicit_dir" -eq 1 && "$profiles_given" -eq 0 ]] && to_profiles=0
+
+  if [[ ! "$plugin_dir" -ef "$ROOT_DIR" ]]; then
+    copy_plugin_to "$plugin_dir"
+  fi
   echo "Installed Antigravity plugin to: $plugin_dir"
+  if [[ "$to_profiles" -eq 1 ]]; then
+    local home
+    while IFS= read -r home; do
+      [[ -n "$home" ]] && plugin_into_profile "$home"
+    done < <(list_profile_homes)
+  fi
   echo "Enable 'Antigravity Icon Kit' in Antigravity Customizations."
 }
 
@@ -940,6 +1192,7 @@ cmd_setup_profile() {
   local runtime_root=""
   local custom_glyph=""
   local no_restart=0
+  local no_link=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -951,6 +1204,7 @@ cmd_setup_profile() {
       --runtime-root) runtime_root="${2:-}"; shift 2 ;;
       --glyph)        custom_glyph="${2:-}"; shift 2 ;;
       --no-restart)   no_restart=1; shift 1 ;;
+      --no-link)      no_link=1; shift 1 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
   done
@@ -966,13 +1220,13 @@ cmd_setup_profile() {
 
   local rh pgrav profile_dir
   rh="$(real_home)"
-  pgrav="$rh/.local/bin/pgrav"
-  profile_dir="$rh/.antigravity-profiles/$profile"
+  pgrav="$(pgrav_bin)"
+  profile_dir="$(profiles_root)/$profile"
 
   if [[ ! -d "$profile_dir" ]]; then
     if [[ -x "$pgrav" ]]; then
       echo "Creating isolated ParaGravity profile '$profile'..."
-      PARAGRAVITY_PROFILES_DIR="$rh/.antigravity-profiles" "$pgrav" create "$profile"
+      PARAGRAVITY_PROFILES_DIR="$(profiles_root)" "$pgrav" create "$profile"
     else
       echo "Note: ParaGravity (~/.local/bin/pgrav) is not installed yet." >&2
       echo "Install ParaGravity first (https://github.com/edison-land/paragravity), or create the profile with 'pgrav create $profile'." >&2
@@ -996,6 +1250,20 @@ cmd_setup_profile() {
   [[ -n "$badge" ]] && create_args+=(--badge "$badge")
   [[ -n "$custom_glyph" ]] && create_args+=(--glyph "$custom_glyph")
   cmd_create "${create_args[@]}"
+
+  # Give the new account the same Skills, agy-icon CLI and plugin as the main account.
+  if [[ "$no_link" -eq 0 && -d "$profile_dir" ]]; then
+    cmd_link_shared "$profile" --skills --profiles-dir "$(profiles_root)"
+    local cli_src="$rh/.local/bin/agy-icon"
+    if [[ -e "$cli_src" && ! -e "$profile_dir/home/.local/bin/agy-icon" ]]; then
+      /bin/mkdir -p "$profile_dir/home/.local/bin"
+      /bin/ln -s "$cli_src" "$profile_dir/home/.local/bin/agy-icon"
+      echo "  [link] $profile_dir/home/.local/bin/agy-icon -> $cli_src"
+    fi
+    if [[ -d "$rh/.gemini/config/plugins/antigravity-icon-kit" ]]; then
+      plugin_into_profile "$profile_dir/home"
+    fi
+  fi
 
   if [[ "$no_restart" -eq 1 ]]; then
     cmd_flush_cache --no-restart --dir "$out_dir"
@@ -1123,7 +1391,7 @@ cmd_doctor() {
   local rh host_app pgrav
   rh="$(real_home)"
   host_app="$(detect_host_app)"
-  pgrav="$rh/.local/bin/pgrav"
+  pgrav="$(pgrav_bin)"
   echo "macOS:       $(/usr/bin/sw_vers -productVersion 2>/dev/null || echo unknown) ($(/usr/bin/uname -m))"
   if command -v clang >/dev/null 2>&1; then
     echo "clang:       $(command -v clang)"
@@ -1142,6 +1410,22 @@ cmd_doctor() {
   else
     echo "ParaGravity: not installed (single-instance mode available)"
   fi
+  if [[ -x "$rh/.local/bin/agy-icon" ]]; then
+    echo "agy-icon:    $rh/.local/bin/agy-icon"
+  else
+    echo "agy-icon:    not on $rh/.local/bin (run install.sh to install for every account)"
+  fi
+  if [[ "$HOME" != "$rh" ]]; then
+    echo "Note:        running inside an isolated profile (HOME=$HOME)."
+    echo "             install.sh and install-plugin still install to $rh and copy into every profile."
+  fi
+  local app legacy=0
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    [[ "$legacy" -eq 0 ]] && echo "Unmanaged:   launchers made before agy-icon 0.4 (not synced):"
+    legacy=$((legacy + 1))
+    echo "             $app  ->  agy-icon adopt \"$app\""
+  done < <(find_legacy_launchers)
 }
 
 main() {
@@ -1155,6 +1439,7 @@ main() {
     create)         cmd_create "$@" ;;
     setup-profile)  cmd_setup_profile "$@" ;;
     recolor)        cmd_recolor "$@" ;;
+    adopt)          cmd_adopt "$@" ;;
     apply)          cmd_apply "$@" ;;
     list)           cmd_list "$@" ;;
     sync)           cmd_sync "$@" ;;

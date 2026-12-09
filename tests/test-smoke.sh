@@ -6,7 +6,12 @@ CLI="$ROOT_DIR/bin/agy-icon"
 TMP_ROOT="$(/usr/bin/mktemp -d /tmp/agy-icon-kit-test.XXXXXX)"
 trap '/bin/rm -rf "$TMP_ROOT"' EXIT
 
-echo "[1/11] Checking shell syntax and plugin.json schema..."
+# Sandbox: never touch the real ParaGravity profiles, pgrav, or backup folder on this Mac.
+export PARAGRAVITY_PROFILES_DIR="$TMP_ROOT/profiles"
+export AGY_ICON_PGRAV="/nonexistent/pgrav"
+export AGY_ICON_BACKUP_DIR="$TMP_ROOT/backups"
+
+echo "[1/13] Checking shell syntax and plugin.json schema..."
 /bin/bash -n "$CLI" "$ROOT_DIR/install.sh"
 /usr/bin/python3 - "$ROOT_DIR/plugin.json" << 'PY'
 import json, sys
@@ -19,14 +24,14 @@ assert isinstance(data["suggestedPrompts"], list) and len(data["suggestedPrompts
 print("plugin.json valid (v" + data["version"] + ")")
 PY
 
-echo "[2/11] Checking presets and doctor commands..."
+echo "[2/13] Checking presets and doctor commands..."
 PRESETS_OUT="$("$CLI" presets)"
 printf '%s\n' "$PRESETS_OUT" | /usr/bin/grep -q "#1D3557"
 printf '%s\n' "$PRESETS_OUT" | /usr/bin/grep -q "aurora"
 DOCTOR_OUT="$("$CLI" doctor)"
 printf '%s\n' "$DOCTOR_OUT" | /usr/bin/grep -q "macOS:"
 
-echo "[3/11] Creating profile launcher with dual-color gradient + WORK badge..."
+echo "[3/13] Creating profile launcher with dual-color gradient + WORK badge..."
 FAKE_RUNTIME_ROOT="$TMP_ROOT/Runtimes.noindex"
 FAKE_RUNTIME_APP="$FAKE_RUNTIME_ROOT/Antigravity demo.app"
 /bin/mkdir -p "$FAKE_RUNTIME_APP/Contents/MacOS"
@@ -84,20 +89,20 @@ LAUNCHER="$TMP_ROOT/Antigravity demo.app"
 /bin/bash -n "$LAUNCHER/Contents/MacOS/launch" "$LAUNCHER/Contents/MacOS/ensure-icon" "$LAUNCHER/Contents/MacOS/set-icon-color"
 /usr/bin/codesign --verify -v "$LAUNCHER"
 
-echo "[4/11] Validating packed .icns and 1024x1024 rendered PNG..."
+echo "[4/13] Validating packed .icns and 1024x1024 rendered PNG..."
 /usr/bin/iconutil -c iconset "$LAUNCHER/Contents/Resources/AppIcon.icns" -o "$TMP_ROOT/unpacked.iconset"
 test -f "$TMP_ROOT/unpacked.iconset/icon_512x512@2x.png"
 W="$(/usr/bin/sips -g pixelWidth "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '/pixelWidth/{print $2}')"
 test "$W" = "1024"
 
-echo "[5/11] Checking list command output..."
+echo "[5/13] Checking list command output..."
 LIST_OUT="$("$CLI" list --dir "$TMP_ROOT")"
 echo "$LIST_OUT"
 echo "$LIST_OUT" | /usr/bin/grep -q "WORK"
 echo "$LIST_OUT" | /usr/bin/grep -q "#0F766E,#312E81"
 echo "$LIST_OUT" | /usr/bin/grep -q "OK"
 
-echo "[6/11] Simulating app update wiping Icon\\r and verifying agy-icon sync restores it..."
+echo "[6/13] Simulating app update wiping Icon\\r and verifying agy-icon sync restores it..."
 ICON_RSRC="$FAKE_RUNTIME_APP/Icon"$'\r'"/..namedfork/rsrc"
 /bin/rm -f "$FAKE_RUNTIME_APP/Icon"$'\r'
 /usr/bin/xattr -d com.apple.FinderInfo "$FAKE_RUNTIME_APP" 2>/dev/null || true
@@ -111,7 +116,7 @@ test "$RSRC_SZ_RESTORED" -gt 10000
 LIST_AFTER_SYNC="$("$CLI" list --dir "$TMP_ROOT")"
 printf '%s\n' "$LIST_AFTER_SYNC" | /usr/bin/grep -q "OK"
 
-echo "[7/11] Testing recolor with badge update and --clear-badge..."
+echo "[7/13] Testing recolor with badge update and --clear-badge..."
 SHA_1="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
 "$CLI" recolor "$LAUNCHER" --color "#1E3A8A,#6D28D9" --badge PRO
 SHA_2="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
@@ -122,14 +127,14 @@ printf '%s\n' "$LIST_AFTER_RECOLOR" | /usr/bin/grep -q "PRO"
 SHA_3="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
 test "$SHA_2" != "$SHA_3"
 
-echo "[8/11] Testing flush-cache (--no-restart) and install-plugin..."
+echo "[8/13] Testing flush-cache (--no-restart) and install-plugin..."
 "$CLI" flush-cache --no-restart --dir "$TMP_ROOT"
 "$CLI" install-plugin --plugin-dir "$TMP_ROOT/test-plugin"
 test -f "$TMP_ROOT/test-plugin/plugin.json"
 test -x "$TMP_ROOT/test-plugin/bin/agy-icon"
 test -f "$TMP_ROOT/test-plugin/skills/antigravity-icon/SKILL.md"
 
-echo "[9/11] Testing setup-profile (MultiClaude-style one-command flow)..."
+echo "[9/13] Testing setup-profile (MultiClaude-style one-command flow)..."
 SETUP_RUNTIME_ROOT="$TMP_ROOT/SetupRuntimes.noindex"
 /bin/mkdir -p "$SETUP_RUNTIME_ROOT/Antigravity team.app/Contents/MacOS"
 /bin/cat > "$SETUP_RUNTIME_ROOT/Antigravity team.app/Contents/Info.plist" << 'EOF'
@@ -144,6 +149,7 @@ SETUP_RUNTIME_ROOT="$TMP_ROOT/SetupRuntimes.noindex"
 </dict>
 </plist>
 EOF
+/bin/mkdir -p "$PARAGRAVITY_PROFILES_DIR/team/home/.gemini/config"
 "$CLI" setup-profile team \
   --color forest \
   --badge TEAM \
@@ -154,8 +160,15 @@ EOF
 test -d "$TMP_ROOT/Antigravity team.app"
 SETUP_LIST="$("$CLI" list --dir "$TMP_ROOT")"
 printf '%s\n' "$SETUP_LIST" | /usr/bin/grep -q "TEAM"
+/usr/bin/grep -q "^PROFILES_DIR=" "$TMP_ROOT/Antigravity team.app/Contents/Resources/launcher.conf"
+test ! -e "$PARAGRAVITY_PROFILES_DIR/team/home/.gemini/antigravity"
+# Re-running setup replaces the launcher atomically and keeps the old bundle as a backup
+"$CLI" setup-profile team --color ocean --out-dir "$TMP_ROOT" --runtime-root "$SETUP_RUNTIME_ROOT" \
+  --no-restart --no-link ${GLYPH_ARGS[@]+"${GLYPH_ARGS[@]}"} >/dev/null
+/bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity team-"
+test -z "$(/bin/ls -A "$TMP_ROOT" | /usr/bin/grep agy-icon-staging || true)"
 
-echo "[10/11] Testing link-shared (skills + shared files without touching .gemini/antigravity)..."
+echo "[10/13] Testing link-shared (skills + shared files without touching .gemini/antigravity)..."
 FAKE_SRC_HOME="$TMP_ROOT/fake-src-home"
 FAKE_PROFILES="$TMP_ROOT/fake-profiles"
 /bin/mkdir -p "$FAKE_SRC_HOME/.agents/skills" "$FAKE_SRC_HOME/.gemini/config/skills" "$FAKE_SRC_HOME/Documents"
@@ -167,8 +180,60 @@ test -L "$FAKE_PROFILES/team/home/Documents"
 test -L "$FAKE_PROFILES/team/home/.gitconfig"
 test ! -e "$FAKE_PROFILES/team/home/.gemini/antigravity"
 
-echo "[11/11] Testing reset..."
+echo "[11/13] Testing reset..."
 "$CLI" reset "$FAKE_RUNTIME_APP"
 test ! -f "$FAKE_RUNTIME_APP/Icon"$'\r'
 
-echo "ALL 11 SMOKE TESTS PASSED"
+echo "[12/13] Testing adopt of a pre-0.4 hand-made launcher..."
+LEGACY_DIR="$TMP_ROOT/legacy-apps"
+LEGACY="$LEGACY_DIR/Antigravity demo2.app"
+/bin/mkdir -p "$LEGACY/Contents/MacOS" "$LEGACY/Contents/Resources" "$PARAGRAVITY_PROFILES_DIR/demo2/home"
+/bin/cat > "$LEGACY/Contents/MacOS/launch" << 'EOF'
+#!/bin/bash
+PGRAV="$HOME/.local/bin/pgrav"
+"$PGRAV" launch demo2 --app "$BINARY"
+EOF
+/bin/chmod +x "$LEGACY/Contents/MacOS/launch"
+/bin/cp "$LAUNCHER/Contents/Resources/AppIcon.png" "$LEGACY/Contents/Resources/AppIcon.png"
+/bin/cp "$LAUNCHER/Contents/Resources/antigravity_mark.png" "$LEGACY/Contents/Resources/antigravity_mark.png"
+LEGACY_SHA="$(/usr/bin/shasum -a 256 "$LEGACY/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
+LEGACY_RT="$TMP_ROOT/LegacyRuntimes.noindex"
+/bin/mkdir -p "$LEGACY_RT/Antigravity demo2.app/Contents/MacOS"
+/bin/cp "$FAKE_RUNTIME_APP/Contents/Info.plist" "$LEGACY_RT/Antigravity demo2.app/Contents/Info.plist"
+
+LIST_LEGACY="$("$CLI" list --dir "$LEGACY_DIR")"
+printf '%s\n' "$LIST_LEGACY" | /usr/bin/grep -q "agy-icon adopt"
+DRY="$("$CLI" adopt "$LEGACY" --runtime-root "$LEGACY_RT" --dry-run)"
+printf '%s\n' "$DRY"
+printf '%s\n' "$DRY" | /usr/bin/grep -q "Profile: demo2"
+printf '%s\n' "$DRY" | /usr/bin/grep -q "keep current icon"
+test ! -f "$LEGACY/Contents/Resources/launcher.conf"
+
+"$CLI" adopt "$LEGACY" --runtime-root "$LEGACY_RT"
+/usr/bin/grep -q "^PROFILE=demo2$" "$LEGACY/Contents/Resources/launcher.conf"
+/usr/bin/grep -q "^COLOR=custom$" "$LEGACY/Contents/Resources/launcher.conf"
+test "$(/usr/bin/shasum -a 256 "$LEGACY/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')" = "$LEGACY_SHA"
+/usr/bin/codesign --verify -v "$LEGACY"
+/bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity demo2-"
+LIST_ADOPTED="$("$CLI" list --dir "$LEGACY_DIR")"
+printf '%s\n' "$LIST_ADOPTED"
+printf '%s\n' "$LIST_ADOPTED" | /usr/bin/grep -q "custom"
+if printf '%s\n' "$LIST_ADOPTED" | /usr/bin/grep -q "agy-icon adopt"; then
+  echo "adopted launcher still listed as unmanaged" >&2; exit 1
+fi
+# recolor needs an explicit color for an adopted launcher, then works
+if "$CLI" recolor "$LEGACY" --badge X 2>/dev/null; then
+  echo "recolor without --color should fail on COLOR=custom" >&2; exit 1
+fi
+"$CLI" recolor "$LEGACY" --color plum --badge "2" >/dev/null
+( source "$LEGACY/Contents/Resources/launcher.conf"; test "$COLOR" = "#581C87" && test "$BADGE" = "2" )
+/usr/bin/grep -q "^PROFILES_DIR=" "$LEGACY/Contents/Resources/launcher.conf"
+
+echo "[13/13] Testing install-plugin distribution into profiles..."
+/bin/mkdir -p "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config" "$PARAGRAVITY_PROFILES_DIR/nocfg/home"
+"$CLI" install-plugin --plugin-dir "$TMP_ROOT/main-plugin" --profiles-dir "$PARAGRAVITY_PROFILES_DIR"
+test -f "$TMP_ROOT/main-plugin/plugin.json"
+test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/bin/agy-icon"
+test ! -e "$PARAGRAVITY_PROFILES_DIR/nocfg/home/.gemini"
+
+echo "ALL 13 SMOKE TESTS PASSED"
