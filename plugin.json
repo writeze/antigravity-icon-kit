@@ -3,8 +3,8 @@
   "displayName": "Antigravity Icon Kit (macOS)",
   "version": "0.3.0",
   "author": "ze",
-  "homepage": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
-  "repository": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
+  "homepage": "https://github.com/writeze/antigravity-icon-kit",
+  "repository": "https://github.com/writeze/antigravity-icon-kit",
   "description": "macOS-only custom icons and MultiClaude-style multi-account launchers for Google Antigravity — solid or dual-gradient colors, optional account badges, automatic icon cache refresh, and zero background daemons.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

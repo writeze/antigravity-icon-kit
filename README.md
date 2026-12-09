@@ -1,8 +1,8 @@
 # antigravity-icon-kit
 
 [![Platform: macOS only](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.md#requirements)
-[![macOS CI](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/zhengze0528-cmd/antigravity-icon-kit)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/releases)
+[![macOS CI](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/writeze/antigravity-icon-kit)](https://github.com/writeze/antigravity-icon-kit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent Setup Guide](AGENT_SETUP.md)
@@ -18,13 +18,13 @@ Update-proof custom macOS app icons and **MultiClaude-style multi-account launch
 Paste this directly into **Antigravity, Claude Code, Cursor, or Codex** on your Mac — no manual steps needed:
 
 ```text
-Read https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md and set up a second Antigravity account launcher on my Mac with a midnight-blue icon (create the isolated profile and refresh macOS icon caches).
+Read https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/AGENT_SETUP.md and set up a second Antigravity account launcher on my Mac with a midnight-blue icon (create the isolated profile and refresh macOS icon caches).
 ```
 
 Or for single-account custom icon only:
 
 ```text
-Read https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md and create an update-proof midnight-blue launcher for my Antigravity.app on macOS.
+Read https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/AGENT_SETUP.md and create an update-proof midnight-blue launcher for my Antigravity.app on macOS.
 ```
 
 ## What problem it solves
@@ -57,7 +57,7 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 ### One-line install (CLI + Antigravity Plugin)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
 Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations.
@@ -65,7 +65,7 @@ Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After install
 ### Manual clone
 
 ```bash
-git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git
+git clone https://github.com/writeze/antigravity-icon-kit.git
 cd antigravity-icon-kit
 ./bin/agy-icon doctor
 ./bin/agy-icon install-plugin   # optional: install as Antigravity Plugin

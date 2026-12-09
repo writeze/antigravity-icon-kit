@@ -20,7 +20,7 @@ ls -d /Applications/Antigravity.app ~/Applications/Antigravity.app 2>/dev/null |
 ## Step 2: Install `antigravity-icon-kit` (CLI + Antigravity Plugin)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
 Verify installation:

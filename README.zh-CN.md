@@ -1,8 +1,8 @@
 # antigravity-icon-kit
 
 [![仅支持 macOS](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.zh-CN.md#环境要求)
-[![macOS CI](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/zhengze0528-cmd/antigravity-icon-kit)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/releases)
+[![macOS CI](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/writeze/antigravity-icon-kit)](https://github.com/writeze/antigravity-icon-kit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 [English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent 自动配置指引](AGENT_SETUP.md)
@@ -18,13 +18,13 @@
 不需要手动敲命令。把下面这句话直接发给你的 **Antigravity、Claude Code、Cursor 或 Codex**：
 
 ```text
-读取 https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上配置第二个独立 Antigravity 账号启动器（午夜蓝图标，自动同步版本，并刷新 macOS 图标缓存确保启动台和程序坞一致）。
+读取 https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上配置第二个独立 Antigravity 账号启动器（午夜蓝图标，自动同步版本，并刷新 macOS 图标缓存确保启动台和程序坞一致）。
 ```
 
 如果你只需要给单个主账号换防更新图标：
 
 ```text
-读取 https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上给 Antigravity.app 创建一个午夜蓝的防更新启动器并刷新图标缓存。
+读取 https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上给 Antigravity.app 创建一个午夜蓝的防更新启动器并刷新图标缓存。
 ```
 
 ## 解决的问题
@@ -57,7 +57,7 @@
 ### 一行命令安装（CLI + Antigravity 插件）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
 去掉 `--plugin` 则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。
@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-ki
 ### 手动克隆
 
 ```bash
-git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git
+git clone https://github.com/writeze/antigravity-icon-kit.git
 cd antigravity-icon-kit
 ./bin/agy-icon doctor
 ./bin/agy-icon install-plugin   # 可选：安装为 Antigravity 插件

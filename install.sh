@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-REPO_URL="${AGY_ICON_REPO:-https://github.com/zhengze0528-cmd/antigravity-icon-kit.git}"
+REPO_URL="${AGY_ICON_REPO:-https://github.com/writeze/antigravity-icon-kit.git}"
 INSTALL_DIR="${AGY_ICON_HOME:-$HOME/.local/share/antigravity-icon-kit}"
 BIN_DIR="${AGY_ICON_BIN:-$HOME/.local/bin}"
 WITH_PLUGIN=0
