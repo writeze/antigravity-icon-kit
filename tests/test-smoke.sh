@@ -39,11 +39,38 @@ FAKE_RUNTIME_APP="$FAKE_RUNTIME_ROOT/Antigravity demo.app"
 </plist>
 EOF
 
+GLYPH_ARGS=()
+if [[ "${FORCE_SYNTHETIC_GLYPH:-0}" == "1" || ! -d "/Applications/Antigravity.app" ]]; then
+  echo "  (using synthetic 1024x1024 transparent PNG glyph)"
+  SYNTH_GLYPH="$TMP_ROOT/synthetic_glyph.png"
+  /usr/bin/python3 - "$SYNTH_GLYPH" << 'PY'
+import struct, sys, zlib
+w = h = 256
+rows = bytearray()
+for y in range(h):
+    rows.append(0)
+    for x in range(w):
+        dx = abs(x - w / 2)
+        dy = y - h * 0.2
+        if 0 <= dy <= h * 0.6 and dx <= dy * 0.45:
+            rows.extend((56, 189, 248, 255))
+        else:
+            rows.extend((0, 0, 0, 0))
+def chunk(tag, data):
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b"")
+open(sys.argv[1], "wb").write(png)
+PY
+  GLYPH_ARGS=(--glyph "$SYNTH_GLYPH")
+fi
+
 "$CLI" create \
   --profile demo \
   --color midnight \
   --out-dir "$TMP_ROOT" \
-  --runtime-root "$FAKE_RUNTIME_ROOT"
+  --runtime-root "$FAKE_RUNTIME_ROOT" \
+  "${GLYPH_ARGS[@]}"
 
 LAUNCHER="$TMP_ROOT/Antigravity demo.app"
 /usr/bin/plutil -lint "$LAUNCHER/Contents/Info.plist"

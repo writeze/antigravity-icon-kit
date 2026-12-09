@@ -1,6 +1,8 @@
 # antigravity-icon-kit
 
-[English](README.md)
+[English](README.md) | [中文文档](README.zh-CN.md)
+
+![配色预览](assets/preview.svg)
 
 为 macOS 上的 Google Antigravity 更换自定义图标，并在软件更新后自动保持图标。这个仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
 

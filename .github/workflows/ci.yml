@@ -1,0 +1,20 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  smoke-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run smoke tests (synthetic glyph mode)
+        env:
+          FORCE_SYNTHETIC_GLYPH: "1"
+        run: |
+          chmod +x bin/agy-icon tests/test-smoke.sh
+          ./tests/test-smoke.sh
