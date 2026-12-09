@@ -36,18 +36,20 @@ Resolve `<plugin-root>` from the directory containing this `SKILL.md` (`../../bi
      - **Multi-profile mode** (`--profile <name>`): creates `/Applications/Antigravity <name>.app` with an isolated runtime copy that auto-syncs newer host versions and restores the icon on launch.
 
 3. **Run the CLI**
+   - One-command MultiClaude-style multi-account setup (creates ParaGravity profile if needed, copies signed runtime, builds custom launcher, flushes macOS icon caches):
+     ```bash
+     "<plugin-root>/bin/agy-icon" setup-profile work --color aurora --badge WORK
+     ```
    - Create a single-app launcher:
      ```bash
      "<plugin-root>/bin/agy-icon" create --color midnight --name "Antigravity Midnight"
-     ```
-   - Create a multi-profile launcher with gradient + badge:
-     ```bash
-     "<plugin-root>/bin/agy-icon" create --profile work --color aurora --badge WORK
+     "<plugin-root>/bin/agy-icon" flush-cache
      ```
    - Recolor or update badge on an existing launcher:
      ```bash
      "<plugin-root>/bin/agy-icon" recolor "/Applications/Antigravity work.app" --color forest --badge PRO
      "<plugin-root>/bin/agy-icon" recolor "/Applications/Antigravity work.app" --clear-badge
+     "<plugin-root>/bin/agy-icon" flush-cache
      ```
    - Sync all launchers without opening windows:
      ```bash
@@ -61,5 +63,6 @@ Resolve `<plugin-root>` from the directory containing this `SKILL.md` (`../../bi
 
 4. **Verify and inform the user**
    - Verify code signature validity with `codesign --verify -v <target_app>`.
+   - Remind the user about avoiding same-account collision: always open the second account via `/Applications/Antigravity <profile>.app`, and explicitly select the second Google account during browser OAuth login.
    - Remind the user that macOS caches the Dock icon of an already-running process: quit (`⌘Q`) and reopen via the launcher for the running Dock tile to refresh.
    - Confirm that zero background LaunchAgents or daemons are installed.

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- `agy-icon setup-profile <name>` one-command MultiClaude-style multi-account setup (ensures ParaGravity profile, creates isolated signed runtime copy, builds custom-colored launcher, and refreshes macOS icon caches).
+- `agy-icon link-shared <profile>` to safely sync Skills (`~/.agents`, `~/.gemini/config/skills`) and shared user directories/configs (`Desktop`, `Documents`, `Downloads`, `.gitconfig`, `.ssh`, `.zshrc`) into isolated profiles without touching `~/.gemini/antigravity`.
+- `agy-icon flush-cache [--no-restart]` to flush macOS LaunchServices, user `IconServices`, and Dock/Launchpad icon caches so Launchpad/Apps, Finder, and Dock always show matching icons.
+- Automatic `CFBundleVersion` bump during `recolor` so macOS LaunchServices invalidates stale cached thumbnails.
+- `AGENT_SETUP.md`, one-sentence AI Agent setup prompts, explicit **macOS only** platform badges/callouts, and documentation on avoiding same-account collisions when multi-opening Antigravity.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

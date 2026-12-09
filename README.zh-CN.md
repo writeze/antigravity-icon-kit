@@ -1,23 +1,41 @@
 # antigravity-icon-kit
 
+[![仅支持 macOS](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.zh-CN.md#环境要求)
 [![macOS CI](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zhengze0528-cmd/antigravity-icon-kit)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[English](README.md) | [中文文档](README.zh-CN.md)
+[English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent 自动配置指引](AGENT_SETUP.md)
+
+> **仅适用于 macOS 系统**（Apple Silicon 与 Intel 均支持）。本项目基于 macOS `.app` 包结构、LaunchServices、访达、启动台和程序坞机制实现，不支持 Windows 或 Linux。
 
 ![配色与角标预览](assets/preview.svg)
 
-为 macOS 上的 Google Antigravity 更换自定义图标，并在软件更新后自动保持图标。这个仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+为 macOS 上的 Google Antigravity 提供防更新自定义图标与**类似 MultiClaude 的多账号独立启动器**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+
+## 一句话交给你的 AI Agent 自动配置
+
+不需要手动敲命令。把下面这句话直接发给你的 **Antigravity、Claude Code、Cursor 或 Codex**：
+
+```text
+读取 https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上配置第二个独立 Antigravity 账号启动器（午夜蓝图标，自动同步版本，并刷新 macOS 图标缓存确保启动台和程序坞一致）。
+```
+
+如果你只需要给单个主账号换防更新图标：
+
+```text
+读取 https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md ，在我的 Mac 上给 Antigravity.app 创建一个午夜蓝的防更新启动器并刷新图标缓存。
+```
 
 ## 解决的问题
 
-在 macOS 上修改 Antigravity 图标或区分多个账号窗口时，常见四个问题：
+在 macOS 上修改 Antigravity 图标或像 MultiClaude 一样多开账号时，常见五个问题：
 
 1. **更新后图标失效**：软件升级会替换整个 `.app` 目录，手动粘贴的自定义图标会丢失。
 2. **改动包内资源破坏签名**：直接替换 `Contents/Resources/icon.icns` 或 `Assets.car` 会导致 Google 官方代码签名失效。
 3. **后台守护进程耗电**：为了监听更新而常驻 `LaunchAgent` 属于额外开销。
 4. **白边与新版系统灰框**：从 `icon.icns` 抠白底容易留白边，纯 `.icns` 图标在 macOS Tahoe 上还会套一层灰色边框。
+5. **程序坞与启动台/访达图标不统一**：换色后如果不递增 `CFBundleVersion` 并刷新 macOS `IconServices` 缓存，容易出现程序坞已变色、但启动台或应用程序列表仍显示旧颜色的情况。
 
 `antigravity-icon-kit` 的处理方式：
 
@@ -25,13 +43,14 @@
 - 使用本机 `clang` 编译原生 Objective-C 辅助程序，支持纯色 `#RRGGBB`、双色渐变 `#RRGGBB,#RRGGBB` 和可选的右下角文字角标（`--badge WORK`）。
 - 通过顶层 `Icon\r` 与 `FinderInfo` 应用图标，不修改签名包内部文件，`codesign --verify -v` 校验保持通过。
 - 生成独立的 `.app` 启动器，只在点击打开软件时检查版本同步和图标状态，启动完成后立即退出，没有后台常驻进程。
+- 内置 `agy-icon flush-cache` 和换色自动递增版本号，保证访达、启动台、聚焦搜索和程序坞显示完全一致。
 
 ## 环境要求
 
-- macOS（支持 Apple Silicon 与 Intel）
+- **仅支持 macOS**（Apple Silicon 与 Intel）
 - 已安装 Xcode Command Line Tools（用于 `clang` 编译，可执行 `xcode-select --install` 安装）
 - 本机 `/Applications` 或 `~/Applications` 中已安装 `Antigravity.app`
-- 多账号模式（`--profile`）需要本机已安装 [ParaGravity](https://github.com/edison-land/paragravity)（`~/.local/bin/pgrav`）
+- 多账号模式（`setup-profile` / `--profile`）需要本机已安装 [ParaGravity](https://github.com/edison-land/paragravity)（`~/.local/bin/pgrav`）
 
 ## 快速安装
 
@@ -41,11 +60,7 @@
 curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
-去掉 `--plugin` 则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit**，即可在对话中直接操作：
-
-- “把我的 Antigravity 图标换成午夜蓝，并且更新后不要失效”
-- “给我的 work 账号创建一个极光渐变色、带 WORK 角标的独立启动器”
-- “列出我所有的 Antigravity 启动器，把更新后失效的图标同步一下”
+去掉 `--plugin` 则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。
 
 ### 手动克隆
 
@@ -58,20 +73,32 @@ cd antigravity-icon-kit
 
 ## 命令行用法
 
+### 多账号一键配置（类似 MultiClaude）
+
+一条命令自动完成：创建 ParaGravity 隔离配置（如尚未创建）、复制带官方签名的运行副本、在 `/Applications` 生成带自定义颜色和角标的启动器、并刷新 macOS 图标缓存：
+
+```bash
+agy-icon setup-profile work --color aurora --badge WORK
+```
+
+### 实例同步、Skill 同步与共享文件
+
+- **实例同步**：每次打开分身启动器（或运行 `agy-icon sync`），都会检查 `/Applications/Antigravity.app` 是否升级了新版本，自动用 `ditto` 原子同步运行副本并补回自定义图标。
+- **Skill 同步与共享文件**：将主账号的 Skills（`~/.agents`、`~/.gemini/config/skills`）和常用目录/配置（`Desktop`、`Documents`、`Downloads`、`.gitconfig`、`.ssh`、`.zshrc`）安全软链接到分身目录，不覆盖已有文件，也绝不碰 `~/.gemini/antigravity`（保证 Google 账号登录态严格隔离）：
+
+```bash
+agy-icon link-shared work --all          # 同时同步 Skills 与共享文件
+agy-icon link-shared work --skills       # 仅同步 Skills
+agy-icon link-shared work --files        # 仅同步共享文件与 Git/SSH 配置
+```
+
 ### 单账号防更新启动器
 
 在 `/Applications` 创建 `Antigravity Midnight.app`。以后从这个入口打开软件，它会在启动前检查 `/Applications/Antigravity.app` 的图标状态，如果更新导致图标丢失就自动补回：
 
 ```bash
 agy-icon create --color midnight --name "Antigravity Midnight"
-```
-
-### 多账号分身启动器（双色渐变 + 角标，配合 ParaGravity）
-
-在 `/Applications` 创建 `Antigravity work.app`，运行副本保存在 `~/Library/Application Support/Antigravity work/Runtimes.noindex/`。每次启动前，如果检测到主程序升级到新版本，会自动同步运行副本并补上自定义图标：
-
-```bash
-agy-icon create --profile work --color aurora --badge WORK
+agy-icon flush-cache
 ```
 
 ### 更换已有启动器的颜色或角标
@@ -79,18 +106,15 @@ agy-icon create --profile work --color aurora --badge WORK
 ```bash
 agy-icon recolor "/Applications/Antigravity work.app" --color "#1E3A8A,#6D28D9" --badge PRO
 agy-icon recolor "/Applications/Antigravity work.app" --clear-badge
+agy-icon flush-cache
 ```
 
-### 查看与批量同步所有启动器（不打开软件窗口）
+### 查看、批量同步、刷新缓存与环境自检
 
 ```bash
 agy-icon list
 agy-icon sync
-```
-
-### 单次直接应用、还原与环境自检
-
-```bash
+agy-icon flush-cache
 agy-icon apply --color "#1C1F26" --target "/Applications/Antigravity.app"
 agy-icon reset "/Applications/Antigravity.app"
 agy-icon doctor
@@ -123,9 +147,19 @@ agy-icon presets
 
 也支持传入任意 `#RRGGBB` 纯色或 `#RRGGBB,#RRGGBB` 双色渐变。
 
-## 程序坞缓存说明
+## 为什么反重力多开容易变成“同一个账号”
 
-macOS 会缓存正在运行进程的程序坞（Dock）图标。改完图标后，退出（`⌘Q`）正在运行的 Antigravity 窗口，再通过新启动器重新打开，程序坞图标就会刷新。
+在 macOS 上直接复制一份 `Antigravity.app` 或用 `open -n -a Antigravity` 多开，**两个窗口最终会变成同一个 Google 账号**（甚至互相覆盖登录态和会话），主要原因有三个：
+
+1. **共用 `$HOME` 与 `~/.gemini/antigravity`**：Antigravity 的 `language_server` 会把账号状态和对话记录保存在 `$HOME/.gemini/antigravity` 下。如果不为每个分身单独重定向 `HOME`（由 [ParaGravity](https://github.com/edison-land/paragravity) 完成），两个窗口读写的其实是同一份登录状态。
+2. **共用相同的 `CFBundleIdentifier`（`com.google.antigravity`）**：直接从聚焦搜索或 `open -a` 打开复制出来的 `.app`，macOS 往往会直接把请求转给已经在跑的主账号 Electron 进程。多账号务必始终通过本工具生成的独立启动器（`/Applications/Antigravity <profile>.app`）打开。
+3. **浏览器 Google OAuth 默认自动登录了主号**：在第二个窗口里点击登录跳到浏览器时，浏览器如果默认已登录第一个 Google 账号，点太快就会把分身也绑成主号。请务必在 Google 登录页手动选择或切换为**第二个账号**。
+
+使用 `agy-icon setup-profile` 会自动通过 ParaGravity 隔离 `HOME` 与 `--user-data-dir` 并搭配独立运行副本，从根本上避免第 1、2 两类串号问题。
+
+## 启动台与程序坞缓存说明
+
+如果换色后访达或启动台（Apps）里还显示旧颜色，运行 `agy-icon flush-cache` 即可刷新用户级 `IconServices`、访达和程序坞缓存（不会清空你固定在程序坞里的图标）。正在运行中的窗口退出（`⌘Q`）后重新点开启动器即可刷新。
 
 ## 许可协议
 

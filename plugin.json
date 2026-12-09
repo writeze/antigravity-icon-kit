@@ -1,15 +1,15 @@
 {
   "name": "antigravity-icon-kit",
-  "displayName": "Antigravity Icon Kit",
-  "version": "0.2.0",
+  "displayName": "Antigravity Icon Kit (macOS)",
+  "version": "0.3.0",
   "author": "ze",
   "homepage": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
   "repository": "https://github.com/zhengze0528-cmd/antigravity-icon-kit",
-  "description": "Customize macOS app icons for Google Antigravity with solid or dual-gradient colors and optional account badges that survive updates with zero background processes.",
+  "description": "macOS-only custom icons and MultiClaude-style multi-account launchers for Google Antigravity — solid or dual-gradient colors, optional account badges, automatic icon cache refresh, and zero background daemons.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
+    "Set up a second isolated Antigravity account launcher on my Mac with an aurora gradient and WORK badge",
     "Change my Antigravity macOS icon to midnight blue and keep it after updates",
-    "Create an aurora-gradient launcher with a WORK badge for my work profile",
-    "List my Antigravity launchers and sync any icons that reverted after an update"
+    "List my Antigravity launchers, sync icons, and flush macOS Launchpad/Dock icon cache"
   ]
 }

@@ -1,37 +1,56 @@
 # antigravity-icon-kit
 
+[![Platform: macOS only](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.md#requirements)
 [![macOS CI](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zhengze0528-cmd/antigravity-icon-kit)](https://github.com/zhengze0528-cmd/antigravity-icon-kit/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[English](README.md) | [中文文档](README.zh-CN.md)
+[English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent Setup Guide](AGENT_SETUP.md)
+
+> **macOS only** (Apple Silicon & Intel). Designed specifically for macOS `.app` bundles, LaunchServices, Finder, Launchpad/Apps, and Dock. Not for Windows or Linux.
 
 ![Color Presets and Badge Preview](assets/preview.svg)
 
-Update-proof custom macOS app icons for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+Update-proof custom macOS app icons and **MultiClaude-style multi-account launchers** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+
+## Let Your AI Agent Set It Up (One Sentence)
+
+Paste this directly into **Antigravity, Claude Code, Cursor, or Codex** on your Mac — no manual steps needed:
+
+```text
+Read https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md and set up a second Antigravity account launcher on my Mac with a midnight-blue icon (create the isolated profile and refresh macOS icon caches).
+```
+
+Or for single-account custom icon only:
+
+```text
+Read https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/AGENT_SETUP.md and create an update-proof midnight-blue launcher for my Antigravity.app on macOS.
+```
 
 ## What problem it solves
 
-When you customize the Antigravity icon on macOS (for personal taste or to separate multiple accounts in the Dock), four things normally break:
+When you customize the Antigravity icon or run multiple isolated accounts on macOS, five things normally break:
 
 1. **Updates reset the icon.** Each Antigravity update replaces the `.app` bundle and wipes custom Finder icons.
 2. **Editing inside `.app/Contents/Resources/` breaks code signing.** Modifying `icon.icns` or `Assets.car` invalidates Google's Hardened Runtime signature.
 3. **Background daemons waste battery.** Running a LaunchAgent watcher just to guard an icon adds unnecessary overhead.
 4. **White fringes and macOS Tahoe gray borders.** Cutting out the white background from `icon.icns` leaves rough edges, and legacy `.icns`-only bundles get wrapped in a gray squircle border on newer macOS releases.
+5. **Inconsistent icons across Dock vs Finder/Launchpad.** Changing an app icon without bumping `CFBundleVersion` and flushing macOS `IconServices` leaves Launchpad/Apps showing the old icon while Dock shows the new one.
 
-`antigravity-icon-kit` avoids all four:
+`antigravity-icon-kit` solves all five:
 
 - Extracts the native `1024×1024` transparent foreground mark directly from your local `Antigravity.app` `Assets.car` at runtime (with an automatic `icon.icns` un-matting fallback for future releases; no copyrighted artwork is bundled in this repository).
 - Renders a native macOS squircle icon in any solid `#RRGGBB`, dual-stop gradient `#RRGGBB,#RRGGBB`, or built-in preset, with an optional frosted pill badge (`--badge WORK`) for multi-account clarity.
 - Applies the icon via top-level `Icon\r` + `FinderInfo`, leaving Google's original code signature valid (`codesign --verify -v` passes).
-- Creates a lightweight `.app` launcher that checks and restores the icon **only when you click to launch** (exits immediately, zero background processes).
+- Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes).
+- Includes `agy-icon flush-cache` and automatic `CFBundleVersion` bumping so Finder, Launchpad/Apps, Spotlight, and Dock always stay in sync.
 
 ## Requirements
 
-- macOS (Apple Silicon or Intel)
+- **macOS only** (Apple Silicon or Intel)
 - Xcode Command Line Tools (`xcode-select --install`, for `clang`)
 - `Antigravity.app` installed in `/Applications` or `~/Applications`
-- Optional: [ParaGravity](https://github.com/edison-land/paragravity) (`~/.local/bin/pgrav`) if using `--profile` multi-account mode
+- For multi-account mode (`setup-profile` / `--profile`): [ParaGravity](https://github.com/edison-land/paragravity) (`~/.local/bin/pgrav`)
 
 ## Quick Install
 
@@ -41,11 +60,7 @@ When you customize the Antigravity icon on macOS (for personal taste or to separ
 curl -fsSL https://raw.githubusercontent.com/zhengze0528-cmd/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
 ```
 
-Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin`, enable **Antigravity Icon Kit** in Antigravity Customizations and ask Antigravity in natural language:
-
-- `"Change my Antigravity macOS icon to midnight blue and keep it after updates"`
-- `"Create an aurora-gradient launcher with a WORK badge for my work profile"`
-- `"List my Antigravity launchers and sync any icons that reverted after an update"`
+Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations.
 
 ### Manual clone
 
@@ -58,20 +73,32 @@ cd antigravity-icon-kit
 
 ## CLI Usage
 
+### Multi-account one-command setup (MultiClaude-style)
+
+Creates the ParaGravity isolated profile (if needed), clones a signed runtime copy, builds `/Applications/Antigravity work.app` with your custom color and badge, and flushes macOS icon caches so Finder, Launchpad, and Dock stay consistent:
+
+```bash
+agy-icon setup-profile work --color aurora --badge WORK
+```
+
+### Instance sync, skill sync, and shared files across accounts
+
+- **Instance sync**: Every time you open a profile launcher (or run `agy-icon sync`), it checks whether `/Applications/Antigravity.app` updated to a newer version and atomically syncs the signed runtime copy before restoring your custom icon.
+- **Skill sync & shared files**: Share installed Skills (`~/.agents`, `~/.gemini/config/skills`) and everyday folders/configs (`Desktop`, `Documents`, `Downloads`, `.gitconfig`, `.ssh`, `.zshrc`) across isolated profiles while keeping `~/.gemini/antigravity` strictly isolated per Google account:
+
+```bash
+agy-icon link-shared work --all          # sync both skills and shared files
+agy-icon link-shared work --skills       # sync skills only
+agy-icon link-shared work --files        # sync shared files only
+```
+
 ### Single-instance launcher (survives updates)
 
 Creates `/Applications/Antigravity Midnight.app`. Opening it verifies `/Applications/Antigravity.app`'s icon (restoring it automatically if an update cleared it) and opens Antigravity:
 
 ```bash
 agy-icon create --color midnight --name "Antigravity Midnight"
-```
-
-### Multi-profile launcher with gradient and badge (ParaGravity)
-
-Creates `/Applications/Antigravity work.app` backed by an isolated runtime copy in `~/Library/Application Support/Antigravity work/Runtimes.noindex/`. On launch, it syncs newer versions from `/Applications/Antigravity.app`, re-applies the icon, and launches the `work` profile:
-
-```bash
-agy-icon create --profile work --color aurora --badge WORK
+agy-icon flush-cache
 ```
 
 ### Recolor or change badge on an existing launcher
@@ -79,18 +106,15 @@ agy-icon create --profile work --color aurora --badge WORK
 ```bash
 agy-icon recolor "/Applications/Antigravity work.app" --color "#1E3A8A,#6D28D9" --badge PRO
 agy-icon recolor "/Applications/Antigravity work.app" --clear-badge
+agy-icon flush-cache
 ```
 
-### List and sync all launchers (without opening windows)
+### List, sync, flush cache, or diagnose
 
 ```bash
 agy-icon list
 agy-icon sync
-```
-
-### One-shot apply, reset, or diagnose
-
-```bash
+agy-icon flush-cache
 agy-icon apply --color "#1C1F26" --target "/Applications/Antigravity.app"
 agy-icon reset "/Applications/Antigravity.app"
 agy-icon doctor
@@ -123,9 +147,19 @@ agy-icon presets
 
 You can also pass any custom `#RRGGBB` or `#RRGGBB,#RRGGBB` pair.
 
-## Dock cache note
+## Why multi-opening Antigravity can turn into the same account
 
-macOS caches the Dock icon of an already-running app process. After changing an icon, quit (`⌘Q`) the running Antigravity window and reopen it via your launcher for the Dock tile to refresh.
+Simply duplicating `Antigravity.app` or running `open -n -a Antigravity` on macOS will **not** give you two separate accounts. Both windows will silently become the **same Google account** for three reasons:
+
+1. **Shared `$HOME` and `~/.gemini/antigravity`**: Antigravity's `language_server` stores account state and transcripts under `$HOME/.gemini/antigravity`. Without redirecting `HOME` per profile (which [ParaGravity](https://github.com/edison-land/paragravity) handles), both instances read and overwrite the exact same login state.
+2. **Shared macOS `CFBundleIdentifier` (`com.google.antigravity`)**: Opening a copied bundle directly via Spotlight or `open -a` often routes back to the already-running primary Electron instance instead of launching the isolated profile. Always launch the second account via its dedicated launcher (`/Applications/Antigravity <profile>.app`).
+3. **Browser OAuth auto-selecting Account 1**: When signing in inside the second window, your browser opens Google OAuth using your default Google session. Make sure to explicitly pick your **second Google account** in the browser picker (or use a different browser profile); otherwise both isolated profiles end up signed into Account 1.
+
+`agy-icon setup-profile` avoids #1 and #2 by pairing each launcher with a ParaGravity-isolated `HOME` + `--user-data-dir` and an isolated runtime copy.
+
+## Dock & Launchpad cache note
+
+If Finder or Launchpad/Apps still displays an older icon color after recoloring, run `agy-icon flush-cache` (refreshes LaunchServices, user `IconServices`, Finder, and Dock without losing Dock pinned items). For an already-running Antigravity window, quit (`⌘Q`) and reopen via your launcher once.
 
 ## License
 

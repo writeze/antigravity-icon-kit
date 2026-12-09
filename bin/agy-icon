@@ -13,8 +13,21 @@ Usage:
   agy-icon create --color <hex|hex1,hex2|preset> [options]
       Create a self-healing macOS launcher .app that keeps your custom icon across updates.
 
+  agy-icon setup-profile <name> --color <hex|hex1,hex2|preset> [--badge <text>] [--name <AppName>]
+      One-command MultiClaude-style setup: ensures ParaGravity profile, syncs isolated runtime copy,
+      creates custom-colored launcher .app, and refreshes macOS icon caches.
+
   agy-icon recolor <launcher.app> [--color <hex|hex1,hex2|preset>] [--badge <text> | --clear-badge]
       Change the icon color and/or pill badge of an existing launcher .app and its target runtime.
+
+  agy-icon flush-cache [--no-restart]
+      Flush macOS IconServices, LaunchServices, and Dock/Launchpad icon caches so Launchpad/Apps,
+      Finder, Spotlight, and Dock all display the exact same updated icons.
+
+  agy-icon link-shared <profile> [--skills] [--files] [--all] [--profiles-dir <dir>]
+      Safely symlink shared Skills (~/.agents, ~/.gemini/config/skills) and/or shared user files
+      (Desktop, Documents, Downloads, .gitconfig, .ssh, .zshrc) into an isolated profile home
+      without touching ~/.gemini/antigravity (keeps Google account login strictly isolated).
 
   agy-icon apply --color <hex|hex1,hex2|preset> [--badge <text>] [--target <App.app>] [--host-app <Antigravity.app>]
       Directly apply a custom-colored icon to an Antigravity .app bundle without creating a launcher.
@@ -479,6 +492,11 @@ PY
 
 "$HELPER" clear-icon "$APP_BUNDLE" >/dev/null 2>&1 || true
 /bin/rm -f "$APP_BUNDLE/Icon"$'\r'
+# Bump CFBundleVersion so macOS LaunchServices/Launchpad invalidates cached icon thumbnails
+CUR_VER="$(/usr/bin/defaults read "$APP_CONTENTS_DIR/Info.plist" CFBundleVersion 2>/dev/null || echo 1)"
+if [[ "$CUR_VER" =~ ^[0-9]+$ ]]; then
+  /usr/bin/defaults write "$APP_CONTENTS_DIR/Info.plist" CFBundleVersion -string "$((CUR_VER + 1))" 2>/dev/null || true
+fi
 /usr/bin/codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
 if ! "$HELPER" apply-icon "$OUT_PNG" "$APP_BUNDLE" 2>/dev/null; then
@@ -905,6 +923,202 @@ cmd_install_plugin() {
   echo "Enable 'Antigravity Icon Kit' in Antigravity Customizations."
 }
 
+cmd_setup_profile() {
+  local profile="${1:-}"
+  if [[ -z "$profile" || "$profile" == -* ]]; then
+    echo "Usage: agy-icon setup-profile <profile_name> --color <spec> [--badge <text>] [--name <AppName>] [--out-dir <dir>] [--no-restart]" >&2
+    exit 2
+  fi
+  shift
+
+  local color_arg=""
+  local badge=""
+  local app_name=""
+  local out_dir="/Applications"
+  local host_app
+  host_app="$(detect_host_app)"
+  local runtime_root=""
+  local custom_glyph=""
+  local no_restart=0
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --color)        color_arg="${2:-}"; shift 2 ;;
+      --badge)        badge="${2:-}"; shift 2 ;;
+      --name)         app_name="${2:-}"; shift 2 ;;
+      --out-dir)      out_dir="${2:-}"; shift 2 ;;
+      --host-app)     host_app="${2:-}"; shift 2 ;;
+      --runtime-root) runtime_root="${2:-}"; shift 2 ;;
+      --glyph)        custom_glyph="${2:-}"; shift 2 ;;
+      --no-restart)   no_restart=1; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [[ -z "$color_arg" ]]; then
+    echo "Error: --color is required." >&2
+    exit 2
+  fi
+  if [[ ! "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+    echo "Error: invalid profile name '$profile' (use letters, digits, '.', '_', '-')." >&2
+    exit 2
+  fi
+
+  local rh pgrav profile_dir
+  rh="$(real_home)"
+  pgrav="$rh/.local/bin/pgrav"
+  profile_dir="$rh/.antigravity-profiles/$profile"
+
+  if [[ ! -d "$profile_dir" ]]; then
+    if [[ -x "$pgrav" ]]; then
+      echo "Creating isolated ParaGravity profile '$profile'..."
+      PARAGRAVITY_PROFILES_DIR="$rh/.antigravity-profiles" "$pgrav" create "$profile"
+    else
+      echo "Note: ParaGravity (~/.local/bin/pgrav) is not installed yet." >&2
+      echo "Install ParaGravity first (https://github.com/edison-land/paragravity), or create the profile with 'pgrav create $profile'." >&2
+      echo "Continuing to create the launcher bundle so it is ready once ParaGravity is installed." >&2
+    fi
+  fi
+
+  [[ -z "$app_name" ]] && app_name="Antigravity $profile"
+  if [[ -z "$runtime_root" ]]; then
+    runtime_root="$rh/Library/Application Support/$app_name/Runtimes.noindex"
+  fi
+  local runtime_app="$runtime_root/$app_name.app"
+
+  if [[ ! -d "$runtime_app" && -d "$host_app" ]]; then
+    echo "Creating isolated signed runtime copy at $runtime_app..."
+    /bin/mkdir -p "$runtime_root"
+    /usr/bin/ditto "$host_app" "$runtime_app"
+  fi
+
+  local create_args=(--profile "$profile" --color "$color_arg" --name "$app_name" --out-dir "$out_dir" --host-app "$host_app" --runtime-root "$runtime_root")
+  [[ -n "$badge" ]] && create_args+=(--badge "$badge")
+  [[ -n "$custom_glyph" ]] && create_args+=(--glyph "$custom_glyph")
+  cmd_create "${create_args[@]}"
+
+  if [[ "$no_restart" -eq 1 ]]; then
+    cmd_flush_cache --no-restart --dir "$out_dir"
+  else
+    cmd_flush_cache --dir "$out_dir"
+  fi
+}
+
+cmd_flush_cache() {
+  local no_restart=0
+  local custom_dir=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-restart) no_restart=1; shift 1 ;;
+      --dir)        custom_dir="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  while IFS= read -r app; do
+    [[ -n "$app" ]] || continue
+    /usr/bin/touch "$app/Contents/Info.plist" "$app" 2>/dev/null || true
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null 2>&1 || true
+    local MODE="" HOST_APP="" RUNTIME_APP=""
+    # shellcheck source=/dev/null
+    source "$app/Contents/Resources/launcher.conf"
+    local target="$HOST_APP"
+    [[ "$MODE" == "profile" ]] && target="$RUNTIME_APP"
+    if [[ -d "$target" ]]; then
+      /usr/bin/touch "$target" 2>/dev/null || true
+      /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$target" >/dev/null 2>&1 || true
+    fi
+  done < <(find_launchers "$custom_dir")
+
+  if [[ "$no_restart" -eq 0 ]]; then
+    local user_cache
+    user_cache="$(/usr/bin/getconf DARWIN_USER_CACHE_DIR 2>/dev/null || true)"
+    if [[ -n "$user_cache" && -d "${user_cache}com.apple.iconservices" ]]; then
+      /bin/rm -rf "${user_cache}com.apple.iconservices" 2>/dev/null || true
+    fi
+    /usr/bin/killall iconservicesagent >/dev/null 2>&1 || true
+    /usr/bin/killall Dock >/dev/null 2>&1 || true
+    echo "Flushed macOS IconServices and Dock/Launchpad icon caches."
+  else
+    echo "Refreshed LaunchServices registrations (skipped Dock restart)."
+  fi
+}
+
+cmd_link_shared() {
+  local profile="${1:-}"
+  if [[ -z "$profile" || "$profile" == -* ]]; then
+    echo "Usage: agy-icon link-shared <profile> [--skills] [--files] [--all] [--profiles-dir <dir>]" >&2
+    exit 2
+  fi
+  shift
+
+  if [[ ! "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+    echo "Error: invalid profile name '$profile'." >&2
+    exit 2
+  fi
+
+  local do_skills=0
+  local do_files=0
+  local rh
+  rh="$(real_home)"
+  local profiles_dir="${PARAGRAVITY_PROFILES_DIR:-$rh/.antigravity-profiles}"
+  local src_home="$rh"
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --skills)       do_skills=1; shift 1 ;;
+      --files)        do_files=1; shift 1 ;;
+      --all)          do_skills=1; do_files=1; shift 1 ;;
+      --profiles-dir) profiles_dir="${2:-}"; shift 2 ;;
+      --source-home)  src_home="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [[ "$do_skills" -eq 0 && "$do_files" -eq 0 ]]; then
+    do_skills=1
+    do_files=1
+  fi
+
+  local dst_home="$profiles_dir/$profile/home"
+  /bin/mkdir -p "$dst_home"
+
+  safe_link() {
+    local src="$1"
+    local dst="$2"
+    if [[ ! -e "$src" ]]; then
+      return 0
+    fi
+    if [[ -L "$dst" ]]; then
+      echo "  [keep] $dst (already linked)"
+      return 0
+    fi
+    if [[ -e "$dst" ]]; then
+      if [[ -d "$dst" ]] && [[ -z "$(ls -A "$dst" 2>/dev/null)" ]]; then
+        /bin/rmdir "$dst"
+      else
+        echo "  [skip] $dst (already exists and is non-empty)"
+        return 0
+      fi
+    fi
+    /bin/mkdir -p "$(dirname "$dst")"
+    /bin/ln -s "$src" "$dst"
+    echo "  [link] $dst -> $src"
+  }
+
+  echo "Syncing shared links for profile '$profile' (account login in ~/.gemini/antigravity stays isolated):"
+  if [[ "$do_skills" -eq 1 ]]; then
+    safe_link "$src_home/.agents" "$dst_home/.agents"
+    safe_link "$src_home/.gemini/config/skills" "$dst_home/.gemini/config/skills"
+  fi
+  if [[ "$do_files" -eq 1 ]]; then
+    local entry
+    for entry in Desktop Documents Downloads .gitconfig .ssh .zshrc; do
+      safe_link "$src_home/$entry" "$dst_home/$entry"
+    done
+  fi
+}
+
 cmd_doctor() {
   local rh host_app pgrav
   rh="$(real_home)"
@@ -939,10 +1153,13 @@ main() {
   shift
   case "$cmd" in
     create)         cmd_create "$@" ;;
+    setup-profile)  cmd_setup_profile "$@" ;;
     recolor)        cmd_recolor "$@" ;;
     apply)          cmd_apply "$@" ;;
     list)           cmd_list "$@" ;;
     sync)           cmd_sync "$@" ;;
+    flush-cache)    cmd_flush_cache "$@" ;;
+    link-shared)    cmd_link_shared "$@" ;;
     reset)          cmd_reset "$@" ;;
     install-plugin) cmd_install_plugin "$@" ;;
     doctor)         cmd_doctor ;;
