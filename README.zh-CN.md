@@ -34,7 +34,7 @@
 将仓库克隆到 Antigravity 全局插件目录：
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-icon-kit.git \
+git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git \
   ~/.gemini/config/plugins/antigravity-icon-kit
 ```
 
@@ -47,7 +47,7 @@ git clone https://github.com/<your-username>/antigravity-icon-kit.git \
 ## 方式二：直接使用命令行工具
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-icon-kit.git
+git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git
 cd antigravity-icon-kit
 chmod +x bin/agy-icon
 ```

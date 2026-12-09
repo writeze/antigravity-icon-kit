@@ -34,7 +34,7 @@ If you customize the Antigravity icon on macOS (for personal taste or to disting
 Clone the repository into your Antigravity global plugins directory:
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-icon-kit.git \
+git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git \
   ~/.gemini/config/plugins/antigravity-icon-kit
 ```
 
@@ -47,7 +47,7 @@ Enable **Antigravity Icon Kit** in Antigravity Customizations. You can then ask 
 ## Option 2: Use the CLI directly
 
 ```bash
-git clone https://github.com/<your-username>/antigravity-icon-kit.git
+git clone https://github.com/zhengze0528-cmd/antigravity-icon-kit.git
 cd antigravity-icon-kit
 chmod +x bin/agy-icon
 ```
