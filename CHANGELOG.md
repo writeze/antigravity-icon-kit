@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Profile launchers declare their profile in `Info.plist` as `MGYProfile` (string). Multigravity (`mgy`) uses this key to find the launcher for a profile and opens it for remote wake instead of the primary `Antigravity.app`. `create`, `setup-profile` and `adopt` write the key; `agy-icon sync` adds it to launchers made before this version and re-signs them, keeping the custom icon.
+
+### Changed
+- `create --profile` rejects profile names mgy would not accept (allowed: letters, digits, `.`, `_`, `-`, up to 32 characters, not ending with `.`).
+
 ## [0.4.1] - 2026-12-09
 
 ### Fixed

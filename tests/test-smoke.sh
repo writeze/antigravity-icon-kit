@@ -88,6 +88,12 @@ LAUNCHER="$TMP_ROOT/Antigravity demo.app"
 /usr/bin/plutil -lint "$LAUNCHER/Contents/Info.plist"
 /bin/bash -n "$LAUNCHER/Contents/MacOS/launch" "$LAUNCHER/Contents/MacOS/ensure-icon" "$LAUNCHER/Contents/MacOS/set-icon-color"
 /usr/bin/codesign --verify -v "$LAUNCHER"
+# mgy (Multigravity) finds the profile's launcher by this key.
+test "$(/usr/bin/plutil -extract MGYProfile raw -o - "$LAUNCHER/Contents/Info.plist")" = "demo"
+if "$CLI" create --profile "../evil" --color aurora --out-dir "$TMP_ROOT" ${GLYPH_ARGS[@]+"${GLYPH_ARGS[@]}"} >/dev/null 2>&1; then
+  echo "create accepted an invalid profile name" >&2
+  exit 1
+fi
 
 echo "[4/13] Validating packed .icns and 1024x1024 rendered PNG..."
 /usr/bin/iconutil -c iconset "$LAUNCHER/Contents/Resources/AppIcon.icns" -o "$TMP_ROOT/unpacked.iconset"
@@ -110,7 +116,12 @@ LIST_AFTER_WIPE="$("$CLI" list --dir "$TMP_ROOT")"
 printf '%s\n' "$LIST_AFTER_WIPE" | /usr/bin/grep -q "NEEDS_SYNC"
 # Point HOST_APP to fake runtime so sync does not copy full /Applications/Antigravity.app in test
 /usr/bin/sed -i '' "s|^HOST_APP=.*|HOST_APP='$FAKE_RUNTIME_APP'|" "$LAUNCHER/Contents/Resources/launcher.conf"
+# Launchers made by older versions have no MGYProfile; sync adds it and keeps the bundle signed.
+/usr/libexec/PlistBuddy -c "Delete :MGYProfile" "$LAUNCHER/Contents/Info.plist"
 "$CLI" sync --dir "$TMP_ROOT"
+test "$(/usr/bin/plutil -extract MGYProfile raw -o - "$LAUNCHER/Contents/Info.plist")" = "demo"
+/usr/bin/codesign --verify -v "$LAUNCHER"
+test -f "$LAUNCHER/Icon"$'\r'
 RSRC_SZ_RESTORED="$(/usr/bin/stat -f %z "$ICON_RSRC")"
 test "$RSRC_SZ_RESTORED" -gt 10000
 LIST_AFTER_SYNC="$("$CLI" list --dir "$TMP_ROOT")"
@@ -216,6 +227,7 @@ test ! -f "$LEGACY/Contents/Resources/launcher.conf"
 test "$(/usr/bin/shasum -a 256 "$LEGACY/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')" = "$LEGACY_SHA"
 /usr/bin/codesign --verify -v "$LEGACY"
 test "$(/usr/bin/defaults read "$LEGACY/Contents/Info.plist" CFBundleIdentifier)" = "local.demo2.legacy.launcher"
+test "$(/usr/bin/plutil -extract MGYProfile raw -o - "$LEGACY/Contents/Info.plist")" = "demo2"
 # A target macOS will not let us write into keeps its icon, and ensure-icon reports exit 3
 LEGACY_RT_APP="$LEGACY_RT/Antigravity demo2.app"
 test -f "$LEGACY_RT_APP/Icon"$'\r'
