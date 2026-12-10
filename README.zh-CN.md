@@ -99,6 +99,12 @@ agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
 - 路径不变，程序坞里固定的图标照常可用。旧包移到 `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/`，不会删除。
 - 不传 `--color` 时保留现有图标，颜色记为 `custom`；之后用 `recolor` 改色需要带 `--color`。
 
+### 用手机远程唤醒分身（Multigravity `mgy`）
+
+分身启动器会在 `Info.plist` 里用 `MGYProfile` 键写明自己对应的分身（例如 `MGYProfile = work`）。用 `--profile work` 启动的 Multigravity 网关靠这个键找到该启动器，远程唤醒时打开它，而不是主程序 `Antigravity.app`（直接打开主程序不会使用分身的隔离 HOME）。更早版本生成的启动器，下次运行 `agy-icon sync` 时会补上这个键。
+
+每个分身在 `/Applications` 或 `~/Applications` 里只保留一个启动器。mgy 如果找到同一分身的两个启动器，不会自行选择，需要删掉多余的那个，或在该分身的 `.env` 里设置 `MGY_DESKTOP_APP_PATH`。
+
 ### 实例同步、Skill 同步与共享文件
 
 - **实例同步**：每次打开分身启动器（或运行 `agy-icon sync`），都会检查 `/Applications/Antigravity.app` 是否升级了新版本，自动用 `ditto` 原子同步运行副本并补回自定义图标。

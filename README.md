@@ -99,6 +99,12 @@ agy-icon adopt "/Applications/Antigravity work.app" --color dusk --badge WORK
 - The path stays the same, so a Dock pin keeps working. The old bundle is moved to `~/Library/Application Support/antigravity-icon-kit/Backups.noindex/`, not deleted.
 - Without `--color`, the current icon is kept and the color is recorded as `custom`; `recolor` then needs `--color`.
 
+### Remote wake from your phone (Multigravity `mgy`)
+
+Profile launchers declare their profile in `Info.plist` with the `MGYProfile` key (for example `MGYProfile = work`). A Multigravity gateway started with `--profile work` uses that key to find this launcher and opens it for remote wake, instead of the primary `Antigravity.app`, which would start without the profile's isolated HOME. Launchers created before this version get the key the next time you run `agy-icon sync`.
+
+Keep one launcher per profile in `/Applications` or `~/Applications`. If mgy finds two launchers for the same profile, it does not guess which one to open; delete the extra copy or set `MGY_DESKTOP_APP_PATH` in that profile's `.env`.
+
 ### Instance sync, skill sync, and shared files across accounts
 
 - **Instance sync**: Every time you open a profile launcher (or run `agy-icon sync`), it checks whether `/Applications/Antigravity.app` updated to a newer version and atomically syncs the signed runtime copy before restoring your custom icon.

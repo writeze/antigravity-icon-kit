@@ -332,6 +332,46 @@ stamp_custom_icon() {
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$target_app" >/dev/null 2>&1 || true
 }
 
+# Profile names follow mgy's rule: [A-Za-z0-9][A-Za-z0-9._-]{0,31}, not ending with '.'.
+valid_profile_name() {
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ && "$1" != *. ]]
+}
+
+# mgy (Multigravity) finds a profile's launcher by the MGYProfile key in its Info.plist, so remote wake
+# opens this launcher instead of the primary Antigravity.app. Adds or fixes the key on an existing
+# profile launcher and re-signs it. Never fails the caller: prints a note and returns 0 on error.
+ensure_mgy_profile_key() {
+  local app="$1" profile="$2"
+  local plist="$app/Contents/Info.plist"
+  valid_profile_name "$profile" || return 0
+  [[ -f "$plist" ]] || return 0
+  local current
+  current="$(/usr/libexec/PlistBuddy -c "Print :MGYProfile" "$plist" 2>/dev/null || true)"
+  [[ "$current" == "$profile" ]] && return 0
+  /usr/libexec/PlistBuddy -c "Delete :MGYProfile" "$plist" >/dev/null 2>&1 || true
+  if ! /usr/libexec/PlistBuddy -c "Add :MGYProfile string $profile" "$plist" >/dev/null 2>&1; then
+    echo "  Note: could not write MGYProfile into $plist (mgy remote wake will not find this launcher)." >&2
+    return 0
+  fi
+  # Info.plist is sealed by the signature. codesign refuses a bundle that carries a custom icon
+  # (Icon\r + FinderInfo), so take the icon off, re-sign, and put it back, as recolor does.
+  local helper="$app/Contents/MacOS/agy-icon-helper"
+  local icon_png="$app/Contents/Resources/AppIcon.png"
+  if [[ -x "$helper" ]]; then
+    "$helper" clear-icon "$app" >/dev/null 2>&1 || true
+  fi
+  /bin/rm -f "$app/Icon"$'\r'
+  /usr/bin/xattr -d com.apple.FinderInfo "$app" 2>/dev/null || true
+  if ! /usr/bin/codesign --force --deep --sign - "$app" >/dev/null 2>&1; then
+    echo "  Note: could not re-sign $app after adding MGYProfile." >&2
+  fi
+  if [[ -x "$helper" && -f "$icon_png" ]]; then
+    stamp_custom_icon "$helper" "$icon_png" "$app"
+  fi
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null 2>&1 || true
+  echo "  Declared MGYProfile=$profile in $app"
+}
+
 sanitize_bundle_id() {
   printf '%s' "$1" | /usr/bin/tr '[:upper:]' '[:lower:]' | /usr/bin/sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//'
 }
@@ -741,6 +781,10 @@ cmd_create() {
 
   local mode="single"
   if [[ -n "$profile" ]]; then
+    if ! valid_profile_name "$profile"; then
+      echo "Error: invalid profile name '$profile' (use letters, digits, '.', '_', '-'; up to 32 characters)." >&2
+      exit 2
+    fi
     mode="profile"
     [[ -z "$app_name" ]] && app_name="Antigravity $profile"
     if [[ -z "$runtime_root" ]]; then
@@ -796,6 +840,12 @@ cmd_create() {
   fi
   pack_icns "$icon_png" "$icon_icns"
 
+  # Profile launchers declare their profile so mgy (Multigravity) wakes this launcher, not Antigravity.app.
+  local mgy_profile_entry=""
+  if [[ "$mode" == "profile" ]]; then
+    mgy_profile_entry="$(printf '\t<key>MGYProfile</key>\n\t<string>%s</string>' "$profile")"
+  fi
+
   /bin/cat > "$launcher_app/Contents/Info.plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -819,6 +869,7 @@ cmd_create() {
 	<string>2</string>
 	<key>LSUIElement</key>
 	<true/>
+${mgy_profile_entry}
 </dict>
 </plist>
 EOF
@@ -1137,6 +1188,18 @@ cmd_adopt() {
   cmd_create "${args[@]}"
 }
 
+# Launchers made by older versions lack MGYProfile; sync adds it from launcher.conf.
+sync_mgy_profile_key() {
+  local app="$1"
+  local conf="$app/Contents/Resources/launcher.conf"
+  [[ -f "$conf" ]] || return 0
+  local MODE="" APP_NAME="" COLOR="" BADGE="" HOST_APP="" PROFILE="" RUNTIME_ROOT="" RUNTIME_APP="" PROFILES_DIR="" PGRAV=""
+  # shellcheck source=/dev/null
+  source "$conf"
+  [[ "$MODE" == "profile" ]] || return 0
+  ensure_mgy_profile_key "$app" "$PROFILE"
+}
+
 cmd_sync() {
   local target_launcher=""
   local custom_dir=""
@@ -1154,6 +1217,7 @@ cmd_sync() {
       exit 1
     fi
     "$target_launcher/Contents/MacOS/launch" --sync-only
+    sync_mgy_profile_key "$target_launcher"
     echo "Synced: $target_launcher"
     return 0
   fi
@@ -1162,6 +1226,7 @@ cmd_sync() {
   while IFS= read -r app; do
     [[ -n "$app" ]] || continue
     "$app/Contents/MacOS/launch" --sync-only
+    sync_mgy_profile_key "$app"
     echo "Synced: $app"
     count=$((count + 1))
   done < <(find_launchers "$custom_dir")
