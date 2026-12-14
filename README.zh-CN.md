@@ -11,7 +11,7 @@
 
 ![配色与角标预览](assets/preview.svg)
 
-为 macOS 上的 Google Antigravity 提供防更新自定义图标与**类似 MultiClaude 的多账号独立启动器**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+为 macOS 上的 Google Antigravity 提供防更新自定义图标、**类似 MultiClaude 的多账号独立启动器**，以及**对话内嵌的访达直达文件卡片**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
 
 ## 一句话交给你的 AI Agent 自动配置
 
@@ -44,6 +44,7 @@
 - 通过顶层 `Icon\r` 与 `FinderInfo` 应用图标，不修改签名包内部文件，`codesign --verify -v` 校验保持通过。
 - 生成独立的 `.app` 启动器，只在点击打开软件时检查版本同步和图标状态，启动完成后立即退出，没有后台常驻进程。同步到新版本后弹一条系统通知；出错提示按系统语言显示中文或英文。
 - 内置 `agy-icon flush-cache` 和换色自动递增版本号，保证访达、启动台、聚焦搜索和程序坞显示完全一致。
+- 内置零外部依赖的 **访达直达卡片** MCP App（基于 macOS 自带 `/usr/bin/python3`），交付视频、图片、文件夹等本地文件时在对话中直接渲染交互卡片，支持**双击条目直达访达**、一键打开和复制路径，执行一次 `install-plugin` 即可自动同步到主账号和全部 ParaGravity 分身。
 
 ## 环境要求
 
@@ -144,6 +145,16 @@ agy-icon reset "/Applications/Antigravity.app"
 agy-icon doctor
 agy-icon presets
 ```
+
+## 对话内嵌「访达直达」文件卡片（MCP App）
+
+Antigravity 聊天区里普通的 `file://` 链接无法直接双击跳转 macOS 访达定位文件。使用 `--plugin` 或 `agy-icon install-plugin` 安装后，本插件会同时把内置的 `finder-reveal` MCP App 与自动触发规则（`rules/AGENTS.md`）同步到主账号和所有 ParaGravity 分身：
+
+- 当 Agent 生成或交付本地文件（如 `.mp4`、`.png`、`.pdf`、`.zip` 或项目目录）时，会在对话里自动附带一张紧凑的文件操作卡片。
+- **双击条目**或点击 **访达** 按钮：直接调用 `open -R` 弹出 macOS 访达并高亮选中该文件。
+- 点击 **打开** 按钮用系统默认应用打开（自动拦截 `.sh` / `.command` / `.app` 等可执行类型防止误运行），或点击 **复制路径** 通过 `pbcopy` 直接写入剪贴板。
+- 整个 MCP 服务使用系统自带的 `/usr/bin/python3` 运行，不需要安装 Node.js 或任何第三方运行时依赖；所有系统操作工具均设为 `visibility: ["app"]`，只能由用户点击卡片触发。
+- 如需二次开发并重新打包卡片界面，修改 `mcp-ui/src/main.js` 后运行 `npm --prefix mcp-ui install && npm --prefix mcp-ui run build` 即可更新 `mcp/card.html`。
 
 ## 内置配色
 

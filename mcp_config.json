@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "finder-reveal": {
+      "command": "/usr/bin/python3",
+      "args": ["${PLUGIN_ROOT}/mcp/finder-reveal-server.py"],
+      "tools": {
+        "show_file_card": {
+          "eager": true
+        }
+      }
+    }
+  }
+}

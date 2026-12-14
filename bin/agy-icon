@@ -1256,11 +1256,11 @@ copy_plugin_to() {
   local plugin_dir="$1"
   /bin/mkdir -p "$plugin_dir"
   local item
-  for item in plugin.json README.md README.zh-CN.md LICENSE assets skills bin src; do
+  for item in plugin.json mcp_config.json README.md README.zh-CN.md LICENSE assets skills rules mcp bin src; do
     /bin/rm -rf "${plugin_dir:?}/$item"
     /usr/bin/ditto "$ROOT_DIR/$item" "$plugin_dir/$item"
   done
-  /bin/chmod 755 "$plugin_dir/bin/agy-icon"
+  /bin/chmod 755 "$plugin_dir/bin/agy-icon" "$plugin_dir/mcp/finder-reveal-server.py"
 }
 
 # Copy the plugin into one ParaGravity profile home, if that profile already has Antigravity config.

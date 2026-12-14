@@ -1,6 +1,8 @@
 .DS_Store
 build/
 dist/
+node_modules/
+mcp-ui/node_modules/
 *.o
 *.icns
 *.png

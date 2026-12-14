@@ -2,10 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-14
 
 ### Added
+- Built-in **Finder Reveal** MCP App (`mcp/finder-reveal-server.py` + `mcp/card.html`) and global rule (`rules/AGENTS.md`): renders an inline interactive file card in Antigravity chat with double-click-to-reveal, **Finder** (`open -R`), **Open** (`open`, with executable extensions blocked), and **Copy Path** (`pbcopy`).
+- Zero external runtime dependencies: runs directly on macOS `/usr/bin/python3` with a pre-bundled single-file HTML card (source and build script included under `mcp-ui/`).
+- `agy-icon install-plugin` and `setup-profile` now copy `mcp_config.json`, `rules/`, and `mcp/` into both the main Antigravity account and every existing ParaGravity isolated profile automatically.
 - Profile launchers declare their profile in `Info.plist` as `MGYProfile` (string). Multigravity (`mgy`) uses this key to find the launcher for a profile and opens it for remote wake instead of the primary `Antigravity.app`. `create`, `setup-profile` and `adopt` write the key; `agy-icon sync` adds it to launchers made before this version and re-signs them, keeping the custom icon.
+- Added smoke test `[14/14]` verifying `mcp_config.json`, plugin profile distribution of MCP/rules assets, and JSON-RPC end-to-end execution of `finder-reveal-server.py`.
 
 ### Changed
 - `create --profile` rejects profile names mgy would not accept (allowed: letters, digits, `.`, `_`, `-`, up to 32 characters, not ending with `.`).

@@ -11,7 +11,7 @@
 
 ![Color Presets and Badge Preview](assets/preview.svg)
 
-Update-proof custom macOS app icons and **MultiClaude-style multi-account launchers** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+Update-proof custom macOS app icons, **MultiClaude-style multi-account launchers**, and **inline Finder-reveal file cards** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
 
 ## Let Your AI Agent Set It Up (One Sentence)
 
@@ -44,6 +44,7 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 - Applies the icon via top-level `Icon\r` + `FinderInfo`, leaving Google's original code signature valid (`codesign --verify -v` passes).
 - Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes). After syncing a new Antigravity version it shows one system notification; error dialogs follow the system language (Chinese or English).
 - Includes `agy-icon flush-cache` and automatic `CFBundleVersion` bumping so Finder, Launchpad/Apps, Spotlight, and Dock always stay in sync.
+- Ships a built-in zero-dependency **Finder Reveal** MCP App (`mcp/finder-reveal-server.py`, powered by `/usr/bin/python3`) so exported videos, images, and folders render an inline card in chat with **double-click to reveal in Finder**, **Finder**, **Open**, and **Copy Path** buttons — automatically distributed to your main account and every ParaGravity profile on install.
 
 ## Requirements
 
@@ -144,6 +145,16 @@ agy-icon reset "/Applications/Antigravity.app"
 agy-icon doctor
 agy-icon presets
 ```
+
+## Inline Finder Reveal File Cards (MCP App)
+
+In Antigravity chat, plain `file://` links do not reveal local files directly in macOS Finder. When installed with `--plugin` (or `agy-icon install-plugin`), `antigravity-icon-kit` bundles a zero-dependency `/usr/bin/python3` MCP App (`finder-reveal`) plus a global rule (`rules/AGENTS.md`) across your main account and every ParaGravity profile:
+
+- Whenever the agent delivers local files (such as `.mp4`, `.png`, `.pdf`, `.zip`, or exported folders), it renders a compact interactive card inline in the conversation.
+- **Double-click any row** or click **Finder** to call `open -R` and highlight the file in macOS Finder immediately.
+- Click **Open** to launch the file with its default macOS app (executable scripts and `.app` bundles are blocked for safety) or **Copy Path** to copy the absolute path via `pbcopy`.
+- All Finder action tools use `visibility: ["app"]` (triggered only by your clicks in the card, never by the model directly) and require zero Node.js runtime dependencies.
+- To customize and rebuild the card UI from source, edit `mcp-ui/src/main.js` and run `npm --prefix mcp-ui install && npm --prefix mcp-ui run build`.
 
 ## Built-in Color Presets
 

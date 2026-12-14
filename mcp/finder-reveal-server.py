@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""Zero-dependency macOS Finder Reveal MCP App server (stdio JSON-RPC 2.0)."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+APP_URI = "ui://finder-reveal/card.html"
+DEFAULT_HTML_PATH = Path(__file__).resolve().parent / "card.html"
+
+BLOCKED_OPEN_EXTS = {
+    ".app",
+    ".command",
+    ".sh",
+    ".zsh",
+    ".bash",
+    ".csh",
+    ".ksh",
+    ".pkg",
+    ".mpkg",
+    ".scpt",
+    ".applescript",
+    ".workflow",
+    ".action",
+    ".terminal",
+    ".tool",
+    ".exe",
+    ".bat",
+    ".cmd",
+}
+
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".heic", ".bmp", ".tiff"}
+AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
+ARCHIVE_EXTS = {".zip", ".tar", ".gz", ".tgz", ".7z", ".rar", ".bz2", ".xz"}
+DOC_EXTS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".md", ".txt", ".csv"}
+CODE_EXTS = {
+    ".js", ".mjs", ".ts", ".tsx", ".jsx", ".py", ".go", ".rs", ".java",
+    ".json", ".yaml", ".yml", ".html", ".css", ".m", ".swift", ".c", ".h",
+}
+
+
+def normalize_local_path(raw):
+    if not isinstance(raw, str):
+        return ""
+    p = raw.strip()
+    if not p:
+        return ""
+    if p.startswith("file://"):
+        parsed = urlparse(p)
+        p = unquote(parsed.path or "")
+    p = os.path.expanduser(p)
+    return os.path.abspath(p)
+
+
+def classify_kind(ext, is_dir):
+    if is_dir:
+        return "folder"
+    e = ext.lower()
+    if e in VIDEO_EXTS:
+        return "video"
+    if e in IMAGE_EXTS:
+        return "image"
+    if e in AUDIO_EXTS:
+        return "audio"
+    if e in ARCHIVE_EXTS:
+        return "archive"
+    if e in DOC_EXTS:
+        return "doc"
+    if e in CODE_EXTS:
+        return "code"
+    return "file"
+
+
+def format_size(num_bytes):
+    if not isinstance(num_bytes, (int, float)) or num_bytes < 0:
+        return ""
+    if num_bytes < 1024:
+        return f"{int(num_bytes)} B"
+    units = ["KB", "MB", "GB", "TB"]
+    val = float(num_bytes) / 1024.0
+    idx = 0
+    while val >= 1024.0 and idx < len(units) - 1:
+        val /= 1024.0
+        idx += 1
+    if val >= 100:
+        return f"{val:.0f} {units[idx]}"
+    if val >= 10:
+        return f"{val:.1f} {units[idx]}"
+    return f"{val:.2f} {units[idx]}"
+
+
+def shorten_dir(dir_path):
+    home = os.path.expanduser("~")
+    if dir_path == home:
+        return "~"
+    if dir_path.startswith(home + os.sep):
+        return "~" + dir_path[len(home):]
+    return dir_path
+
+
+def inspect_path(raw_path):
+    resolved = normalize_local_path(raw_path)
+    if not resolved:
+        return {
+            "path": str(raw_path or ""),
+            "name": str(raw_path or "(空路径)"),
+            "dir": "",
+            "shortDir": "",
+            "ext": "",
+            "kind": "file",
+            "exists": False,
+            "isDirectory": False,
+            "size": 0,
+            "sizeLabel": "",
+            "openAllowed": False,
+        }
+
+    name = os.path.basename(resolved) or resolved
+    parent = os.path.dirname(resolved)
+    ext = os.path.splitext(resolved)[1].lower()
+
+    try:
+        st = os.stat(resolved)
+        is_dir = os.path.isdir(resolved)
+        open_allowed = is_dir or (ext not in BLOCKED_OPEN_EXTS)
+        return {
+            "path": resolved,
+            "name": name,
+            "dir": parent,
+            "shortDir": shorten_dir(parent),
+            "ext": "" if is_dir else ext.lstrip(".").upper(),
+            "kind": classify_kind(ext, is_dir),
+            "exists": True,
+            "isDirectory": is_dir,
+            "size": 0 if is_dir else st.st_size,
+            "sizeLabel": "文件夹" if is_dir else format_size(st.st_size),
+            "mtimeMs": st.st_mtime * 1000.0,
+            "openAllowed": open_allowed,
+        }
+    except OSError:
+        return {
+            "path": resolved,
+            "name": name,
+            "dir": parent,
+            "shortDir": shorten_dir(parent),
+            "ext": ext.lstrip(".").upper(),
+            "kind": classify_kind(ext, False),
+            "exists": False,
+            "isDirectory": False,
+            "size": 0,
+            "sizeLabel": "未找到",
+            "openAllowed": False,
+        }
+
+
+def handle_show_file_card(args):
+    raw_paths = args.get("paths")
+    if not isinstance(raw_paths, list):
+        single = args.get("path")
+        raw_paths = [single] if isinstance(single, str) else []
+
+    deduped = []
+    seen = set()
+    for item in raw_paths:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        key = normalize_local_path(item) or item.strip()
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+
+    files = [inspect_path(p) for p in deduped[:20]]
+    raw_title = args.get("title")
+    if isinstance(raw_title, str) and raw_title.strip():
+        title = raw_title.strip()
+    elif len(files) == 1:
+        title = "本地文件"
+    else:
+        title = f"本地文件 ({len(files)})"
+    note = args.get("note").strip() if isinstance(args.get("note"), str) else ""
+
+    summary_lines = [
+        f"- {f['name']} ({f['sizeLabel']}) — {f['path']}"
+        if f["exists"]
+        else f"- {f['name']} (不存在) — {f['path']}"
+        for f in files
+    ]
+    return {
+        "content": [
+            {
+                "type": "text",
+                "text": f"已展示访达直达卡片（{len(files)} 项）：\n" + "\n".join(summary_lines),
+            }
+        ],
+        "structuredContent": {
+            "title": title,
+            "note": note,
+            "files": files,
+        },
+    }
+
+
+def handle_reveal_in_finder(args):
+    target = normalize_local_path(args.get("path"))
+    if not target:
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "路径为空"}],
+            "structuredContent": {"ok": False, "error": "路径为空"},
+        }
+
+    if os.path.exists(target):
+        cmd = ["/usr/bin/open", target] if os.path.isdir(target) else ["/usr/bin/open", "-R", target]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            return {
+                "content": [{"type": "text", "text": f"已在访达中显示：{target}"}],
+                "structuredContent": {"ok": True, "action": "reveal", "path": target},
+            }
+        err = res.stderr.strip() or f"open exited with code {res.returncode}"
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": f"打开访达失败：{err}"}],
+            "structuredContent": {"ok": False, "error": err},
+        }
+
+    parent = os.path.dirname(target)
+    if parent and os.path.isdir(parent):
+        res = subprocess.run(["/usr/bin/open", parent], capture_output=True, text=True)
+        if res.returncode == 0:
+            return {
+                "content": [{"type": "text", "text": f"原文件已移动，已打开所在目录：{parent}"}],
+                "structuredContent": {
+                    "ok": True,
+                    "action": "reveal_parent",
+                    "path": parent,
+                    "message": "原文件已移动，已打开上级目录",
+                },
+            }
+
+    return {
+        "isError": True,
+        "content": [{"type": "text", "text": "文件及上级目录均不存在"}],
+        "structuredContent": {"ok": False, "error": "文件及上级目录均不存在"},
+    }
+
+
+def handle_open_file(args):
+    target = normalize_local_path(args.get("path"))
+    if not target:
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "路径为空"}],
+            "structuredContent": {"ok": False, "error": "路径为空"},
+        }
+
+    if not os.path.exists(target):
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "文件不存在或无法打开"}],
+            "structuredContent": {"ok": False, "error": "文件不存在或无法打开"},
+        }
+
+    ext = os.path.splitext(target)[1].lower()
+    if not os.path.isdir(target) and ext in BLOCKED_OPEN_EXTS:
+        msg = f"已拦截可执行类型 ({ext})，请改用「访达」按钮"
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
+        }
+
+    res = subprocess.run(["/usr/bin/open", target], capture_output=True, text=True)
+    if res.returncode == 0:
+        return {
+            "content": [{"type": "text", "text": f"已用默认应用打开：{target}"}],
+            "structuredContent": {"ok": True, "action": "open", "path": target},
+        }
+    err = res.stderr.strip() or f"open exited with code {res.returncode}"
+    return {
+        "isError": True,
+        "content": [{"type": "text", "text": f"无法打开文件：{err}"}],
+        "structuredContent": {"ok": False, "error": err},
+    }
+
+
+def handle_copy_path(args):
+    target = normalize_local_path(args.get("path"))
+    if not target:
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "路径为空"}],
+            "structuredContent": {"ok": False, "error": "路径为空"},
+        }
+
+    res = subprocess.run(["/usr/bin/pbcopy"], input=target.encode("utf-8"), capture_output=True)
+    if res.returncode == 0:
+        return {
+            "content": [{"type": "text", "text": f"已复制路径：{target}"}],
+            "structuredContent": {"ok": True, "action": "copy", "path": target},
+        }
+    return {
+        "isError": True,
+        "content": [{"type": "text", "text": "复制失败"}],
+        "structuredContent": {"ok": False, "error": "复制失败"},
+    }
+
+
+TOOLS = [
+    {
+        "name": "show_file_card",
+        "title": "显示访达直达文件卡片",
+        "description": (
+            "Render an inline interactive file card for one or more local files or folders, "
+            "letting the user double-click or click a button to reveal in macOS Finder, "
+            "open with the default app, or copy the absolute path."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "paths": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "One or more local absolute file or directory paths (file:// URIs and ~ are also accepted).",
+                },
+                "title": {
+                    "type": "string",
+                    "description": 'Optional short header title for the card (e.g. "导出视频" or "生成文件").',
+                },
+                "note": {
+                    "type": "string",
+                    "description": "Optional one-line note displayed under the title.",
+                },
+            },
+            "required": ["paths"],
+        },
+        "_meta": {
+            "ui": {
+                "resourceUri": APP_URI,
+            }
+        },
+    },
+    {
+        "name": "reveal_in_finder",
+        "title": "Reveal in Finder",
+        "description": "Reveal a local file or folder in macOS Finder (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+    {
+        "name": "open_file",
+        "title": "Open File",
+        "description": "Open a local file or folder with the default macOS application (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+    {
+        "name": "copy_path",
+        "title": "Copy Path",
+        "description": "Copy a local file path to the macOS clipboard using pbcopy (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+]
+
+
+def send_message(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def handle_request(msg):
+    req_id = msg.get("id")
+    method = msg.get("method", "")
+    params = msg.get("params") or {}
+
+    # Notifications have no id and expect no reply.
+    if req_id is None:
+        return
+
+    try:
+        if method == "initialize":
+            client_version = params.get("protocolVersion") or "2024-11-05"
+            result = {
+                "protocolVersion": client_version,
+                "capabilities": {
+                    "tools": {},
+                    "resources": {},
+                },
+                "serverInfo": {
+                    "name": "finder-reveal",
+                    "version": "1.0.0",
+                },
+            }
+            send_message({"jsonrpc": "2.0", "id": req_id, "result": result})
+            return
+
+        if method == "ping":
+            send_message({"jsonrpc": "2.0", "id": req_id, "result": {}})
+            return
+
+        if method == "resources/list":
+            send_message({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "resources": [
+                        {
+                            "uri": APP_URI,
+                            "name": "Finder Reveal File Card",
+                            "description": "Interactive local file card with macOS Finder reveal, open, and copy-path buttons.",
+                            "mimeType": "text/html;profile=mcp-app",
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        }
+                    ]
+                },
+            })
+            return
+
+        if method == "resources/templates/list":
+            send_message({"jsonrpc": "2.0", "id": req_id, "result": {"resourceTemplates": []}})
+            return
+
+        if method == "resources/read":
+            uri = params.get("uri")
+            if uri != APP_URI:
+                send_message({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32602, "message": f"Unknown resource URI: {uri}"},
+                })
+                return
+            html_path = Path(os.environ.get("FINDER_REVEAL_APP_HTML") or DEFAULT_HTML_PATH)
+            html = html_path.read_text(encoding="utf-8")
+            send_message({
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "contents": [
+                        {
+                            "uri": APP_URI,
+                            "mimeType": "text/html;profile=mcp-app",
+                            "text": html,
+                            "_meta": {"ui": {"prefersBorder": False}},
+                        }
+                    ]
+                },
+            })
+            return
+
+        if method == "tools/list":
+            send_message({"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}})
+            return
+
+        if method == "tools/call":
+            tool_name = params.get("name")
+            tool_args = params.get("arguments") or {}
+            if tool_name == "show_file_card":
+                res = handle_show_file_card(tool_args)
+            elif tool_name == "reveal_in_finder":
+                res = handle_reveal_in_finder(tool_args)
+            elif tool_name == "open_file":
+                res = handle_open_file(tool_args)
+            elif tool_name == "copy_path":
+                res = handle_copy_path(tool_args)
+            else:
+                send_message({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
+                })
+                return
+            send_message({"jsonrpc": "2.0", "id": req_id, "result": res})
+            return
+
+        send_message({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32601, "message": f"Method not found: {method}"},
+        })
+    except Exception as exc:
+        send_message({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32603, "message": str(exc)},
+        })
+
+
+def main():
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError as exc:
+            send_message({
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"Parse error: {exc}"},
+            })
+            continue
+        if isinstance(msg, dict):
+            handle_request(msg)
+
+
+if __name__ == "__main__":
+    main()
