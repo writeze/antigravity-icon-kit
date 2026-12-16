@@ -1312,7 +1312,14 @@ detect_ui_lang() {
   mac_loc="$(/usr/bin/defaults read -g AppleLocale 2>/dev/null || true)"
   case "$mac_loc" in
     zh*|ZH*) printf 'zh\n' ;;
-    *) printf 'en\n' ;;
+    *)
+      local mac_langs
+      mac_langs="$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/head -n 3 || true)"
+      case "$mac_langs" in
+        *zh*|*ZH*) printf 'zh\n' ;;
+        *) printf 'en\n' ;;
+      esac
+      ;;
   esac
 }
 

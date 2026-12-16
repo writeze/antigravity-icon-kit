@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.1] - 2026-12-16
+
+### Improved
+- **Finder-grade Quick Look & thumbnails in Finder Reveal MCP App** (`mcp/finder-reveal-server.py`, `mcp-ui/src/main.js`, `mcp/card.html`):
+  - Image rows now display live local 88 px JPEG thumbnails generated via macOS `sips` directly inside the inline chat card (never opening a right-hand Antigravity pane).
+  - Quick Look (`Space` or **预览 / Quick Look** button) automatically activates the floating macOS Quick Look panel to the front, toggles closed on a second `Space` or `Esc`, and switches files seamlessly when pressing `↑`/`↓` while preview is open.
+- **macOS locale detection fix**: ignores `LANG=C.UTF-8` when detecting system language so Chinese macOS systems (`zh-Hans_*`) reliably render localized Chinese UI across the Finder Reveal card, `agy-path-index`, and `install-quick-action`.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

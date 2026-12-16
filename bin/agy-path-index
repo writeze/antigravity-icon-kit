@@ -15,22 +15,24 @@ def detect_lang(pref="auto"):
     if pref in ("en", "zh"):
         return pref
     for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
-        val = (os.environ.get(key) or "").lower()
+        val = (os.environ.get(key) or "").strip().lower()
+        if not val or val in ("c", "posix") or val.startswith("c."):
+            continue
         if val.startswith("zh"):
             return "zh"
-        if val and val not in ("c", "posix"):
-            return "en"
-    try:
-        res = subprocess.run(
-            ["/usr/bin/defaults", "read", "-g", "AppleLocale"],
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-        )
-        if res.returncode == 0 and res.stdout.strip().lower().startswith("zh"):
-            return "zh"
-    except Exception:
-        pass
+        return "en"
+    for key in ("AppleLocale", "AppleLanguages"):
+        try:
+            res = subprocess.run(
+                ["/usr/bin/defaults", "read", "-g", key],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+            )
+            if res.returncode == 0 and "zh" in res.stdout.strip().lower()[:40]:
+                return "zh"
+        except Exception:
+            pass
     return "en"
 
 

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Zero-dependency macOS Finder Reveal MCP App server (stdio JSON-RPC 2.0)."""
 
+import base64
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -15,26 +18,103 @@ PLUGIN_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "plugin.json"
 
 def detect_lang():
     for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
-        val = (os.environ.get(key) or "").lower()
+        val = (os.environ.get(key) or "").strip().lower()
+        if not val or val in ("c", "posix") or val.startswith("c."):
+            continue
         if val.startswith("zh"):
             return "zh"
-        if val and val not in ("c", "posix"):
-            return "en"
-    try:
-        res = subprocess.run(
-            ["/usr/bin/defaults", "read", "-g", "AppleLocale"],
-            capture_output=True,
-            text=True,
-            timeout=1.5,
-        )
-        if res.returncode == 0 and res.stdout.strip().lower().startswith("zh"):
-            return "zh"
-    except Exception:
-        pass
+        return "en"
+    for key in ("AppleLocale", "AppleLanguages"):
+        try:
+            res = subprocess.run(
+                ["/usr/bin/defaults", "read", "-g", key],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+            )
+            if res.returncode == 0 and "zh" in res.stdout.strip().lower()[:40]:
+                return "zh"
+        except Exception:
+            pass
     return "en"
 
 
 LANG = detect_lang()
+THUMB_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".bmp", ".tiff"}
+_ACTIVE_QL = {"proc": None, "path": None}
+
+
+def make_thumbnail_data_url(resolved, ext):
+    """Generate a lightweight local JPEG thumbnail (<=88px) for image files using macOS sips."""
+    if ext not in THUMB_EXTS or not os.path.isfile(resolved):
+        return None
+    tmp_path = None
+    try:
+        fd, tmp_path = tempfile.mkstemp(prefix="agy_thumb_", suffix=".jpg")
+        os.close(fd)
+        res = subprocess.run(
+            ["/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", "88", resolved, "--out", tmp_path],
+            capture_output=True,
+            timeout=2.0,
+        )
+        if res.returncode == 0 and os.path.isfile(tmp_path):
+            raw = Path(tmp_path).read_bytes()
+            if 0 < len(raw) <= 24576:
+                return "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
+    except Exception:
+        pass
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+    return None
+
+
+def activate_pid_frontmost(pid):
+    jxa = f"""
+ObjC.import("AppKit");
+const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier({int(pid)});
+if (app && !app.isNil()) {{
+  app.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+  "ok";
+}} else {{
+  "wait";
+}}
+"""
+    for _ in range(8):
+        try:
+            res = subprocess.run(
+                ["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+            )
+            if (res.stdout or "").strip() == "ok":
+                return True
+        except Exception:
+            break
+        time.sleep(0.06)
+    return False
+
+
+def stop_active_quick_look():
+    proc = _ACTIVE_QL.get("proc")
+    was_running = False
+    if proc is not None and proc.poll() is None:
+        was_running = True
+        try:
+            proc.terminate()
+            proc.wait(timeout=0.6)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    _ACTIVE_QL["proc"] = None
+    _ACTIVE_QL["path"] = None
+    return was_running
 
 
 def t(zh_text, en_text):
@@ -182,6 +262,7 @@ def inspect_path(raw_path):
             "sizeLabel": t("文件夹", "Folder") if is_dir else format_size(st.st_size),
             "mtimeMs": st.st_mtime * 1000.0,
             "openAllowed": open_allowed,
+            "thumbDataUrl": None if is_dir else make_thumbnail_data_url(resolved, ext),
         }
     except OSError:
         return {
@@ -438,12 +519,24 @@ def handle_copy_all_paths(args):
 
 def handle_quick_look(args):
     target = normalize_local_path(args.get("path"))
+    toggle = bool(args.get("toggle", True))
     if not target:
         msg = t("路径为空", "Empty path")
         return {
             "isError": True,
             "content": [{"type": "text", "text": msg}],
             "structuredContent": {"ok": False, "error": msg},
+        }
+
+    # Finder-style Spacebar toggle: pressing Space / Quick Look again on the active preview closes it.
+    cur_proc = _ACTIVE_QL.get("proc")
+    cur_path = _ACTIVE_QL.get("path")
+    if toggle and cur_proc is not None and cur_proc.poll() is None and cur_path == target:
+        stop_active_quick_look()
+        closed_msg = t("已关闭快速查看", "Closed Quick Look")
+        return {
+            "content": [{"type": "text", "text": closed_msg}],
+            "structuredContent": {"ok": True, "action": "quick_look_closed", "open": False, "path": target, "message": closed_msg},
         }
 
     if not os.path.exists(target):
@@ -462,17 +555,21 @@ def handle_quick_look(args):
             "structuredContent": {"ok": False, "error": msg},
         }
 
+    stop_active_quick_look()
     try:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             ["/usr/bin/qlmanage", "-p", target],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
-        ok_msg = t("已打开快速查看", "Opened Quick Look")
+        _ACTIVE_QL["proc"] = proc
+        _ACTIVE_QL["path"] = target
+        activate_pid_frontmost(proc.pid)
+        ok_msg = t("已打开快速查看", "Quick Look open")
         return {
             "content": [{"type": "text", "text": t(f"已启动快速查看：{target}", f"Opened Quick Look: {target}")}],
-            "structuredContent": {"ok": True, "action": "quick_look", "path": target, "message": ok_msg},
+            "structuredContent": {"ok": True, "action": "quick_look", "open": True, "path": target, "message": ok_msg},
         }
     except OSError as exc:
         err = str(exc)
@@ -481,6 +578,15 @@ def handle_quick_look(args):
             "content": [{"type": "text", "text": t(f"启动快速查看失败：{err}", f"Quick Look failed: {err}")}],
             "structuredContent": {"ok": False, "error": err},
         }
+
+
+def handle_close_quick_look(_args):
+    was_open = stop_active_quick_look()
+    msg = t("已关闭快速查看", "Closed Quick Look") if was_open else t("当前无预览窗口", "No active Quick Look")
+    return {
+        "content": [{"type": "text", "text": msg}],
+        "structuredContent": {"ok": True, "action": "quick_look_closed", "open": False, "message": msg},
+    }
 
 
 TOOLS = [
@@ -569,12 +675,22 @@ TOOLS = [
     {
         "name": "quick_look",
         "title": "Quick Look Preview",
-        "description": "Preview a local file using macOS Quick Look (app-only).",
+        "description": "Toggle a frontmost macOS Quick Look preview for a local file (app-only).",
         "inputSchema": {
             "type": "object",
-            "properties": {"path": {"type": "string"}},
+            "properties": {
+                "path": {"type": "string"},
+                "toggle": {"type": "boolean"},
+            },
             "required": ["path"],
         },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+    {
+        "name": "close_quick_look",
+        "title": "Close Quick Look",
+        "description": "Close the currently open macOS Quick Look preview window (app-only).",
+        "inputSchema": {"type": "object", "properties": {}},
         "_meta": {"ui": {"visibility": ["app"]}},
     },
 ]
@@ -683,6 +799,8 @@ def handle_request(msg):
                 res = handle_copy_all_paths(tool_args)
             elif tool_name == "quick_look":
                 res = handle_quick_look(tool_args)
+            elif tool_name == "close_quick_look":
+                res = handle_close_quick_look(tool_args)
             else:
                 send_message({
                     "jsonrpc": "2.0",

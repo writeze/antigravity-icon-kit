@@ -138,6 +138,17 @@ const html = `<!doctype html>
       flex: 1;
     }
 
+    .thumb {
+      flex-shrink: 0;
+      width: 38px;
+      height: 30px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      display: block;
+    }
+
     .badge {
       flex-shrink: 0;
       min-width: 38px;
@@ -232,6 +243,7 @@ const html = `<!doctype html>
     .btn-primary:hover { opacity: 0.9; }
     .btn-secondary { background: var(--bg-card); color: var(--text-main); }
     .btn-secondary:hover { background: var(--bg-hover); }
+    .btn-active { background: rgba(37, 99, 235, 0.14); border-color: rgba(37, 99, 235, 0.45); color: var(--accent); }
     .btn-ghost { background: transparent; color: var(--text-sub); }
     .btn-ghost:hover { color: var(--text-main); background: var(--bg-hover); }
     .btn-xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 6px; }

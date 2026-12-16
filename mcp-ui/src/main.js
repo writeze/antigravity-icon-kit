@@ -96,6 +96,7 @@ let currentState = {
 };
 
 let selectedIdx = 0;
+let activeQlPath = null;
 const rowStatus = new Map();
 const statusTimers = new Map();
 let headerStatus = null;
@@ -187,7 +188,20 @@ async function runBulkCopy(mode, files) {
   }
 }
 
-async function runAction(action, file) {
+async function closeQuickLook() {
+  if (!activeQlPath) return;
+  const prevPath = activeQlPath;
+  activeQlPath = null;
+  render();
+  try {
+    await app.callServerTool({ name: 'close_quick_look', arguments: {} });
+    setRowStatus(prevPath, activeLang === 'zh' ? '已关闭快速查看' : 'Closed Quick Look', 'info', 1600);
+  } catch {
+    // ignore
+  }
+}
+
+async function runAction(action, file, extraArgs = {}) {
   const L = tr();
   const filePath = file.path;
   if (!filePath) return;
@@ -205,7 +219,7 @@ async function runAction(action, file) {
   try {
     const res = await app.callServerTool({
       name: action,
-      arguments: { path: filePath },
+      arguments: { path: filePath, ...extraArgs },
     });
 
     const payload = res?.structuredContent || {};
@@ -221,7 +235,8 @@ async function runAction(action, file) {
     if (action === 'reveal_in_finder') {
       setRowStatus(filePath, payload.message || L.okReveal, 'ok');
     } else if (action === 'quick_look') {
-      setRowStatus(filePath, payload.message || L.okPreview, 'ok');
+      activeQlPath = payload.open ? filePath : null;
+      setRowStatus(filePath, payload.message || L.okPreview, payload.open ? 'ok' : 'info', 1800);
     } else if (action === 'open_file') {
       setRowStatus(filePath, L.okOpen, 'ok');
     } else if (action === 'copy_path') {
@@ -288,9 +303,10 @@ function render() {
       if (file.shortDir) metaParts.push(file.shortDir);
       const metaText = metaParts.join(' · ');
 
+      const isQlOpen = activeQlPath && activeQlPath === file.path;
       const previewBtnHtml =
         file.exists && !file.isDirectory
-          ? `<button type="button" class="btn btn-secondary" data-action="quick_look" data-idx="${idx}" title="${escapeHtml(L.previewTitle)}">${escapeHtml(L.preview)}</button>`
+          ? `<button type="button" class="btn ${isQlOpen ? 'btn-active' : 'btn-secondary'}" data-action="quick_look" data-idx="${idx}" title="${escapeHtml(L.previewTitle)}">${escapeHtml(L.preview)}</button>`
           : '';
 
       const openBtnHtml =
@@ -298,12 +314,16 @@ function render() {
           ? `<button type="button" class="btn btn-secondary" data-action="open_file" data-idx="${idx}" title="${escapeHtml(L.openTitle)}">${escapeHtml(L.open)}</button>`
           : '';
 
+      const thumbHtml = file.thumbDataUrl
+        ? `<img class="thumb" src="${escapeHtml(file.thumbDataUrl)}" alt="" draggable="false" />`
+        : `<div class="badge badge-${escapeHtml(file.kind || 'file')}">${escapeHtml(badge)}</div>`;
+
       const selCls = idx === selectedIdx && files.length > 0 ? 'row-selected' : '';
 
       return `
         <div class="row ${file.exists ? '' : 'row-missing'} ${selCls}" data-idx="${idx}" tabindex="0" title="${escapeHtml(L.rowTitle)}">
           <div class="row-left">
-            <div class="badge badge-${escapeHtml(file.kind || 'file')}">${escapeHtml(badge)}</div>
+            ${thumbHtml}
             <div class="info">
               <div class="name-line">
                 <span class="filename" title="${escapeHtml(file.path)}">${escapeHtml(file.name)}</span>
@@ -384,6 +404,7 @@ function render() {
         selectedIdx = idx;
         render();
       }
+      root.querySelector(`.row[data-idx="${selectedIdx}"]`)?.focus({ preventScroll: true });
     });
     rowEl.addEventListener('dblclick', () => {
       const idx = Number(rowEl.getAttribute('data-idx'));
@@ -406,14 +427,27 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     selectedIdx = (selectedIdx + 1) % files.length;
     render();
+    const nextFile = files[selectedIdx];
+    if (activeQlPath && nextFile?.exists && !nextFile.isDirectory) {
+      runAction('quick_look', nextFile, { toggle: false });
+    }
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
     selectedIdx = (selectedIdx - 1 + files.length) % files.length;
     render();
+    const prevFile = files[selectedIdx];
+    if (activeQlPath && prevFile?.exists && !prevFile.isDirectory) {
+      runAction('quick_look', prevFile, { toggle: false });
+    }
+  } else if (event.key === 'Escape') {
+    if (activeQlPath) {
+      event.preventDefault();
+      closeQuickLook();
+    }
   } else if (event.key === ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     event.preventDefault();
     if (activeFile.exists && !activeFile.isDirectory) {
-      runAction('quick_look', activeFile);
+      runAction('quick_look', activeFile, { toggle: true });
     }
   } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     if (document.activeElement?.tagName === 'BUTTON') return;
