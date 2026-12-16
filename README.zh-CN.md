@@ -1,17 +1,20 @@
-# antigravity-icon-kit
+<div align="center">
+  <img src="assets/logo.svg" width="92" height="92" alt="antigravity-icon-kit logo" />
+  <h1>antigravity-icon-kit</h1>
+  <p>面向 macOS 的 Google Antigravity 增强插件与命令行工具：防更新自定义图标、独立多账号启动器、对话内嵌访达直达卡片与 20MB+ 大文件免上传快速操作——零后台常驻进程。</p>
+  <p>
+    <a href="README.md">English</a> · <b>中文文档</b> · <a href="AGENT_SETUP.md">AI Agent 自动配置指引</a>
+  </p>
+  <p>
+    <a href="README.zh-CN.md#环境要求"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-111111?style=flat-square&logo=apple&logoColor=white" alt="仅支持 macOS" /></a>
+    <a href="https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/writeze/antigravity-icon-kit/ci.yml?label=macOS%20CI&style=flat-square" alt="macOS CI" /></a>
+    <a href="https://github.com/writeze/antigravity-icon-kit/releases"><img src="https://img.shields.io/github/v/release/writeze/antigravity-icon-kit?style=flat-square" alt="Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0071e3?style=flat-square" alt="License: MIT" /></a>
+  </p>
+  <img src="assets/hero.jpg" alt="Antigravity Icon Kit macOS 图标主视觉" width="760" />
+</div>
 
-[![仅支持 macOS](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.zh-CN.md#环境要求)
-[![macOS CI](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/writeze/antigravity-icon-kit)](https://github.com/writeze/antigravity-icon-kit/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-[English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent 自动配置指引](AGENT_SETUP.md)
-
-> **仅适用于 macOS 系统**（Apple Silicon 与 Intel 均支持）。本项目基于 macOS `.app` 包结构、LaunchServices、访达、启动台和程序坞机制实现，不支持 Windows 或 Linux。
-
-![Antigravity Icon Kit 功能演示](assets/demo-workflow.gif)
-
-为 macOS 上的 Google Antigravity 提供防更新自定义图标、**类似 MultiClaude 的多账号独立启动器**、**对话内嵌的访达直达文件卡片**，以及**大文件免上传访达快速操作**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+> **仅适用于 macOS 系统**（Apple Silicon 与 Intel 均支持）。基于 macOS `.app` 包结构、LaunchServices、访达、Quick Look、启动台与程序坞实现，不支持 Windows 或 Linux。
 
 | 能力维度 | 手动改图标 / 后台监听脚本 | `antigravity-icon-kit` |
 | --- | --- | --- |

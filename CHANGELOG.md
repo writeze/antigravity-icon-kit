@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.2] - 2026-12-16
+
+### Changed
+- Redesigned README top showcase with a clean centered Loop/Ice-style layout and studio-rendered macOS squircle hero (`assets/hero.jpg`) + 1280×640 GitHub Social Preview (`assets/social-preview.png`), removing the synthetic mockup GIF.
+
 ## [0.6.1] - 2026-12-16
 
 ### Added

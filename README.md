@@ -1,17 +1,20 @@
-# antigravity-icon-kit
+<div align="center">
+  <img src="assets/logo.svg" width="92" height="92" alt="antigravity-icon-kit logo" />
+  <h1>antigravity-icon-kit</h1>
+  <p>Update-proof custom macOS icons, isolated multi-account launchers, inline Finder Reveal cards, and zero-upload 20MB+ path indexing for Google Antigravity — with zero background daemons.</p>
+  <p>
+    <b>English</b> · <a href="README.zh-CN.md">中文文档</a> · <a href="AGENT_SETUP.md">AI Agent Setup Guide</a>
+  </p>
+  <p>
+    <a href="README.md#requirements"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%26%20Intel-111111?style=flat-square&logo=apple&logoColor=white" alt="macOS only" /></a>
+    <a href="https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/writeze/antigravity-icon-kit/ci.yml?label=macOS%20CI&style=flat-square" alt="macOS CI" /></a>
+    <a href="https://github.com/writeze/antigravity-icon-kit/releases"><img src="https://img.shields.io/github/v/release/writeze/antigravity-icon-kit?style=flat-square" alt="Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0071e3?style=flat-square" alt="License: MIT" /></a>
+  </p>
+  <img src="assets/hero.jpg" alt="Antigravity Icon Kit macOS Squircle Icons" width="760" />
+</div>
 
-[![Platform: macOS only](https://img.shields.io/badge/Platform-macOS%20only%20(Apple%20Silicon%20%26%20Intel)-000000?logo=apple)](README.md#requirements)
-[![macOS CI](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/writeze/antigravity-icon-kit/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/writeze/antigravity-icon-kit)](https://github.com/writeze/antigravity-icon-kit/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-[English](README.md) | [中文文档](README.zh-CN.md) | [AI Agent Setup Guide](AGENT_SETUP.md)
-
-> **macOS only** (Apple Silicon & Intel). Designed specifically for macOS `.app` bundles, LaunchServices, Finder, Launchpad/Apps, and Dock. Not for Windows or Linux.
-
-![Antigravity Icon Kit Workflow Demo](assets/demo-workflow.gif)
-
-Update-proof custom macOS app icons, **MultiClaude-style multi-account launchers**, **inline Finder-reveal file cards**, and a **zero-upload macOS Finder Quick Action** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+> **macOS only** (Apple Silicon & Intel). Built natively for macOS `.app` bundles, LaunchServices, Finder, Quick Look, Launchpad/Apps, and Dock. Not for Windows or Linux.
 
 | Capability | Manual Hack / Watcher Daemon | `antigravity-icon-kit` |
 | --- | --- | --- |
