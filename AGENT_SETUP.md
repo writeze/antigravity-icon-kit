@@ -19,6 +19,16 @@ ls -d /Applications/Antigravity.app ~/Applications/Antigravity.app 2>/dev/null |
 
 ## Step 2: Install `antigravity-icon-kit` (CLI + Antigravity Plugin + Optional Finder Quick Action)
 
+With Homebrew (if available):
+
+```bash
+brew install writeze/tap/agy-icon
+agy-icon install-plugin
+agy-icon install-quick-action   # optional: zero-upload Finder Quick Action
+```
+
+Or with the one-line installer:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```

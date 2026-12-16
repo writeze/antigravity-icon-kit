@@ -1,0 +1,30 @@
+name: Bug Report
+description: Report a bug with agy-icon, launchers, Finder Reveal MCP App, or Finder Quick Action
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe what you ran and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `agy-icon doctor`
+      render: bash
+      placeholder: |
+        macOS: ...
+        Antigravity: ...
+        Plugin: ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `agy-icon ...`
+        2. Observe ...

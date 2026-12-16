@@ -9,9 +9,18 @@
 
 > **仅适用于 macOS 系统**（Apple Silicon 与 Intel 均支持）。本项目基于 macOS `.app` 包结构、LaunchServices、访达、启动台和程序坞机制实现，不支持 Windows 或 Linux。
 
-![配色与角标预览](assets/preview.svg)
+![Antigravity Icon Kit 功能演示](assets/demo-workflow.gif)
 
 为 macOS 上的 Google Antigravity 提供防更新自定义图标、**类似 MultiClaude 的多账号独立启动器**、**对话内嵌的访达直达文件卡片**，以及**大文件免上传访达快速操作**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+
+| 能力维度 | 手动改图标 / 后台监听脚本 | `antigravity-icon-kit` |
+| --- | --- | --- |
+| Antigravity 版本更新 | 每次升级都被还原 | **点击启动时自动同步恢复** |
+| 官方代码签名校验 | 改包内资源导致签名失效 | **保持 `codesign --verify` 通过** |
+| 后台常驻与耗电 | 需要 LaunchAgent 持续轮询 | **零后台进程、零常驻监听** |
+| 多账号隔离多开 | 容易串成同一个 Google 账号 | **独立分身 + `MGYProfile` 联动** |
+| 对话交付本地文件 | `file://` 无法直达访达 | **内置零依赖 `/usr/bin/python3` MCP 卡片** |
+| 20MB+ 大文件引用 | 拖入输入框触发上传或超限 | **访达快速操作直插索引（0 B 上传）** |
 
 ## 一句话交给你的 AI Agent 自动配置
 
@@ -56,13 +65,21 @@
 
 ## 快速安装
 
+### Homebrew（推荐）
+
+```bash
+brew install writeze/tap/agy-icon
+agy-icon install-plugin        # 安装 Antigravity 插件与访达直达卡片
+agy-icon install-quick-action  # 可选：安装大文件免上传访达快速操作
+```
+
 ### 一行命令安装（CLI + Antigravity 插件 + 访达快速操作）
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```
 
-如不需要访达快速操作可改用 `--plugin`，去掉参数则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 或 `--all` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。后续运行 `agy-icon update` 即可从 GitHub 拉取最新代码并同步更新全部分身插件。
+如不需要访达快速操作可改用 `--plugin`，去掉参数则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 或 `--all` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。后续运行 `agy-icon update`（或 `brew upgrade agy-icon && agy-icon install-plugin`）即可升级并同步全部分身插件。
 
 装一次，所有账号都能用：安装脚本总是装到你的真实用户目录，即使是在分身窗口里让 Agent 执行（这时 `$HOME` 指向分身目录）。装完后会把 `agy-icon` 软链接到每个 ParaGravity 分身的 `~/.local/bin`，并把插件复制进每个分身。之后用 `setup-profile` 新建的分身会自动带上命令行、插件和 Skills。
 
@@ -173,6 +190,8 @@ agy-icon install-quick-action
 - 也可在终端直接运行 `agy-icon send-path <文件...>`，或用 `agy-icon uninstall-quick-action` 卸载。
 
 ## 内置配色
+
+![配色与角标预览](assets/preview.svg)
 
 ### 纯色
 

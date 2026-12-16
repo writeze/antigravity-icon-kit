@@ -9,9 +9,18 @@
 
 > **macOS only** (Apple Silicon & Intel). Designed specifically for macOS `.app` bundles, LaunchServices, Finder, Launchpad/Apps, and Dock. Not for Windows or Linux.
 
-![Color Presets and Badge Preview](assets/preview.svg)
+![Antigravity Icon Kit Workflow Demo](assets/demo-workflow.gif)
 
 Update-proof custom macOS app icons, **MultiClaude-style multi-account launchers**, **inline Finder-reveal file cards**, and a **zero-upload macOS Finder Quick Action** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+
+| Capability | Manual Hack / Watcher Daemon | `antigravity-icon-kit` |
+| --- | --- | --- |
+| Survives Antigravity updates | Resets every update | **Auto-syncs on launch** |
+| Google Hardened Runtime signature | Broken when editing `.app` internals | **`codesign --verify` stays valid** |
+| Background processes / battery | LaunchAgent daemon polling | **Zero background daemons** |
+| Multi-account isolation | Same-account login collisions | **Isolated profiles + `MGYProfile` wake** |
+| Local file reveal & Quick Look | Plain `file://` text links | **Built-in `/usr/bin/python3` MCP App card** |
+| Large files (20MB+ video/archive) | Dragging triggers upload / limits | **Finder Quick Action (`0 B` uploaded)** |
 
 ## Let Your AI Agent Set It Up (One Sentence)
 
@@ -56,13 +65,21 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 
 ## Quick Install
 
+### Homebrew (Recommended)
+
+```bash
+brew install writeze/tap/agy-icon
+agy-icon install-plugin        # install Antigravity plugin + Finder Reveal MCP App
+agy-icon install-quick-action  # optional: zero-upload Finder Quick Action
+```
+
 ### One-line install (CLI + Antigravity Plugin + Finder Quick Action)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```
 
-Pass `--plugin` (without Quick Action) or omit flags to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin` or `--all`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations. To upgrade later from GitHub and sync every profile, run `agy-icon update`.
+Pass `--plugin` (without Quick Action) or omit flags to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin` or `--all`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations. To upgrade later from GitHub and sync every profile, run `agy-icon update` (or `brew upgrade agy-icon && agy-icon install-plugin`).
 
 Install once, use from every account: the installer always writes to your real home folder, even when you run it from an agent inside an isolated profile window (where `$HOME` points at the profile). It then links `agy-icon` into each ParaGravity profile's `~/.local/bin` and copies the plugin into each profile. Profiles created later with `setup-profile` get the CLI, plugin, and Skills automatically.
 
@@ -173,6 +190,8 @@ agy-icon install-quick-action
 - Also available from Terminal via `agy-icon send-path <file...>`, or remove with `agy-icon uninstall-quick-action`.
 
 ## Built-in Color Presets
+
+![Color Presets and Badge Preview](assets/preview.svg)
 
 ### Solid
 

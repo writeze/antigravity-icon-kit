@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-16
+
+### Added
+- **Homebrew distribution (`brew install writeze/tap/agy-icon`)**: documented Homebrew installation as the primary quick-install path alongside `install.sh`.
+- **Animated workflow showcase (`assets/demo-workflow.gif`)** and **GitHub social preview (`assets/social-preview.png`)** in `README.md` and `README.zh-CN.md`, plus a quick feature comparison table and GitHub issue/PR templates (`.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`).
+
+### Fixed
+- Explicitly set bare remote `HEAD` to `main` in smoke test `[16/16]` so macOS CI runners with default `master` branch pass reliably.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added
