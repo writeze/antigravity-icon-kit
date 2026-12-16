@@ -359,7 +359,8 @@ UPD_SRC="$TMP_ROOT/upd-src"
 UPD_CLONE="$TMP_ROOT/upd-clone"
 UPD_PLUGIN="$TMP_ROOT/upd-plugin"
 UPD_SVC="$TMP_ROOT/upd-services"
-git init --bare --quiet "$BARE_REMOTE"
+git init --bare --quiet -b main "$BARE_REMOTE"
+git -C "$BARE_REMOTE" symbolic-ref HEAD refs/heads/main
 /bin/mkdir -p "$UPD_SRC"
 for item in plugin.json mcp_config.json README.md README.zh-CN.md LICENSE assets skills rules mcp bin src; do
   /usr/bin/ditto "$ROOT_DIR/$item" "$UPD_SRC/$item"
