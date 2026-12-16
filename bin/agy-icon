@@ -59,15 +59,24 @@ Usage:
       Install the plugin into the main account (~/.gemini/config/plugins, real home even when run
       inside a profile) and copy it into every ParaGravity profile.
 
-  agy-icon install-quick-action [--services-dir <dir>] [--name <label>] [--plain]
+  agy-icon install-quick-action [--profile <name>] [--lang auto|en|zh] [--services-dir <dir>] [--name <label>] [--plain]
       Install a macOS Finder Quick Action (~/Library/Services/) that pastes a zero-upload local
       file path index (for 20MB+ files or folders) directly into Antigravity's prompt box.
+      Pass --profile <name> (or 'main') to route directly to a specific Antigravity account window.
 
-  agy-icon uninstall-quick-action [--services-dir <dir>] [--name <label>]
+  agy-icon uninstall-quick-action [--profile <name>] [--lang auto|en|zh] [--services-dir <dir>] [--name <label>]
       Remove the installed macOS Finder Quick Action workflow.
 
-  agy-icon send-path [--plain] [--copy-only] [--print-only] <path> [path2 ...]
-      Format local file/folder paths as a zero-upload index and paste into Antigravity's prompt box.
+  agy-icon send-path [--profile <name>] [--lang auto|en|zh] [--plain] [--copy-only] [--print-only] <path> [path2 ...]
+      Format local file/folder paths as a zero-upload index and route into Antigravity's prompt box.
+
+  agy-icon studio [--out <html_path>] [--dir <search_dir>] [--no-open]
+      Open a live local Icon Studio previewing the real extracted glyph at 32 / 64 / 128 px
+      against macOS Light & Dark Docks with badge legibility checks and 1-click CLI command copy.
+
+  agy-icon verify [launcher.app] [--dir <search_dir>] [--json]
+      Independently verify codesign validity, Icon\r presence, host/runtime version parity,
+      and MGYProfile metadata across managed launchers.
 
   agy-icon update [--check] [--no-plugin] [--no-quick-action]
       Pull the latest antigravity-icon-kit from GitHub, sync the plugin across the main account
@@ -1287,11 +1296,51 @@ plugin_into_profile() {
   echo "  + profile: $dest"
 }
 
+detect_ui_lang() {
+  local pref="${1:-auto}"
+  if [[ "$pref" == "zh" || "$pref" == "en" ]]; then
+    printf '%s\n' "$pref"
+    return 0
+  fi
+  local env_lang="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+  case "$env_lang" in
+    zh*|ZH*) printf 'zh\n'; return 0 ;;
+    ""|C|POSIX|C.*) ;;
+    *) printf 'en\n'; return 0 ;;
+  esac
+  local mac_loc
+  mac_loc="$(/usr/bin/defaults read -g AppleLocale 2>/dev/null || true)"
+  case "$mac_loc" in
+    zh*|ZH*) printf 'zh\n' ;;
+    *) printf 'en\n' ;;
+  esac
+}
+
+default_quick_action_label() {
+  local lang="$1"
+  local profile="${2:-}"
+  if [[ "$lang" == "zh" ]]; then
+    if [[ -n "$profile" ]]; then
+      printf '发送路径索引到 Antigravity (%s)\n' "$profile"
+    else
+      printf '发送路径索引到 Antigravity\n'
+    fi
+  else
+    if [[ -n "$profile" ]]; then
+      printf 'Send Path to Antigravity (%s)\n' "$profile"
+    else
+      printf 'Send Path Index to Antigravity\n'
+    fi
+  fi
+}
+
 cmd_install_quick_action() {
   local rh
   rh="$(real_home)"
   local services_dir="$rh/Library/Services"
-  local label="发送路径索引到 Antigravity"
+  local label=""
+  local profile=""
+  local lang_pref="auto"
   local plain_mode=0
   local refresh_pbs=1
 
@@ -1299,11 +1348,26 @@ cmd_install_quick_action() {
     case "$1" in
       --services-dir) services_dir="${2:-}"; refresh_pbs=0; shift 2 ;;
       --name)         label="${2:-}"; shift 2 ;;
+      --profile)      profile="${2:-}"; shift 2 ;;
+      --lang)         lang_pref="${2:-auto}"; shift 2 ;;
       --plain)        plain_mode=1; shift 1 ;;
       --no-refresh)   refresh_pbs=0; shift 1 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
   done
+
+  if [[ -n "$profile" && "$profile" != "main" ]]; then
+    if ! valid_profile_name "$profile"; then
+      echo "Error: invalid profile name '$profile' (use letters, digits, '.', '_', '-'; up to 32 characters)." >&2
+      exit 2
+    fi
+  fi
+
+  local ui_lang
+  ui_lang="$(detect_ui_lang "$lang_pref")"
+  if [[ -z "$label" ]]; then
+    label="$(default_quick_action_label "$ui_lang" "$profile")"
+  fi
 
   if [[ -z "$label" || "$label" == *"/"* ]]; then
     echo "Invalid Quick Action name: $label" >&2
@@ -1315,15 +1379,22 @@ cmd_install_quick_action() {
   local repo_helper="$ROOT_DIR/bin/agy-path-index"
 
   /bin/mkdir -p "$workflow_dir/Contents"
-  /usr/bin/python3 - "$workflow_dir" "$label" "$plugin_helper" "$repo_helper" "$plain_mode" << 'PY'
+  /usr/bin/python3 - "$workflow_dir" "$label" "$plugin_helper" "$repo_helper" "$plain_mode" "$profile" "$ui_lang" << 'PY'
 import os
 import plistlib
 import shlex
 import sys
 import uuid
 
-workflow_dir, label, plugin_helper, repo_helper, plain_mode = sys.argv[1:6]
-extra_flag = " --plain" if plain_mode == "1" else ""
+workflow_dir, label, plugin_helper, repo_helper, plain_mode, profile, ui_lang = sys.argv[1:8]
+flags = []
+if plain_mode == "1":
+    flags.append("--plain")
+if profile:
+    flags.extend(["--profile", profile])
+if ui_lang in ("en", "zh"):
+    flags.extend(["--lang", ui_lang])
+extra_flag = (" " + " ".join(shlex.quote(x) for x in flags)) if flags else ""
 
 cmd_string = (
     f'HELPER={shlex.quote(plugin_helper)}\n'
@@ -1442,17 +1513,27 @@ cmd_uninstall_quick_action() {
   local rh
   rh="$(real_home)"
   local services_dir="$rh/Library/Services"
-  local label="发送路径索引到 Antigravity"
+  local label=""
+  local profile=""
+  local lang_pref="auto"
   local refresh_pbs=1
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --services-dir) services_dir="${2:-}"; refresh_pbs=0; shift 2 ;;
       --name)         label="${2:-}"; shift 2 ;;
+      --profile)      profile="${2:-}"; shift 2 ;;
+      --lang)         lang_pref="${2:-auto}"; shift 2 ;;
       --no-refresh)   refresh_pbs=0; shift 1 ;;
       *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
   done
+
+  local ui_lang
+  ui_lang="$(detect_ui_lang "$lang_pref")"
+  if [[ -z "$label" ]]; then
+    label="$(default_quick_action_label "$ui_lang" "$profile")"
+  fi
 
   local workflow_dir="$services_dir/${label}.workflow"
   if [[ -d "$workflow_dir" ]]; then
@@ -1468,6 +1549,237 @@ cmd_uninstall_quick_action() {
 
 cmd_send_path() {
   exec /usr/bin/python3 "$ROOT_DIR/bin/agy-path-index" "$@"
+}
+
+cmd_verify() {
+  local target_app=""
+  local search_dir=""
+  local json_mode=0
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dir)  search_dir="${2:-}"; shift 2 ;;
+      --json) json_mode=1; shift 1 ;;
+      -*) echo "Unknown option: $1" >&2; exit 2 ;;
+      *)  target_app="$1"; shift 1 ;;
+    esac
+  done
+
+  local apps=()
+  if [[ -n "$target_app" ]]; then
+    if [[ ! -d "$target_app" ]]; then
+      echo "Launcher not found: $target_app" >&2
+      exit 2
+    fi
+    apps+=("$target_app")
+  else
+    local a
+    while IFS= read -r a; do
+      [[ -n "$a" ]] && apps+=("$a")
+    done < <(find_launchers "$search_dir")
+  fi
+
+  local host_app host_ver=""
+  host_app="$(detect_host_app)"
+  if [[ -f "$host_app/Contents/Info.plist" ]]; then
+    host_ver="$(/usr/bin/defaults read "$host_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
+  fi
+
+  local tmp_rows
+  tmp_rows="$(/usr/bin/mktemp /tmp/agy-verify.XXXXXX)"
+
+  local app
+  for app in "${apps[@]+"${apps[@]}"}"; do
+    [[ -n "$app" && -f "$app/Contents/Resources/launcher.conf" ]] || continue
+    local MODE="" COLOR="" BADGE="" PROFILE="" RUNTIME_APP="" HOST_APP=""
+    # shellcheck disable=SC1090
+    source "$app/Contents/Resources/launcher.conf"
+    local target="$HOST_APP"
+    [[ "$MODE" == "profile" ]] && target="$RUNTIME_APP"
+
+    local codesign_ok="false"
+    if /usr/bin/codesign --verify "$app" >/dev/null 2>&1; then
+      codesign_ok="true"
+    fi
+
+    local launcher_icon_ok="false"
+    [[ -f "$app/Icon"$'\r' || -f "$app/Contents/Resources/AppIcon.icns" ]] && launcher_icon_ok="true"
+
+    local target_icon_ok="false"
+    [[ -n "$target" && -f "$target/Icon"$'\r' ]] && target_icon_ok="true"
+
+    local runtime_ver="" version_parity="n/a"
+    if [[ "$MODE" == "profile" && -n "$target" && -f "$target/Contents/Info.plist" ]]; then
+      runtime_ver="$(/usr/bin/defaults read "$target/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true)"
+      if [[ -n "$host_ver" && -n "$runtime_ver" ]]; then
+        if [[ "$host_ver" == "$runtime_ver" ]]; then
+          version_parity="in_sync"
+        else
+          version_parity="outdated"
+        fi
+      elif [[ -n "$runtime_ver" ]]; then
+        version_parity="present"
+      fi
+    fi
+
+    local mgy_profile="" mgy_ok="true"
+    if [[ "$MODE" == "profile" ]]; then
+      mgy_profile="$(/usr/bin/defaults read "$app/Contents/Info.plist" MGYProfile 2>/dev/null || true)"
+      [[ "$mgy_profile" == "$PROFILE" ]] || mgy_ok="false"
+    fi
+
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$app" "$MODE" "${PROFILE:-}" "${COLOR:-}" "${BADGE:-}" \
+      "$codesign_ok" "$launcher_icon_ok" "$target_icon_ok" \
+      "$runtime_ver" "$version_parity" "$mgy_profile" "$mgy_ok" >> "$tmp_rows"
+  done
+
+  local rc=0
+  /usr/bin/python3 - "$tmp_rows" "$host_ver" "$json_mode" << 'PY' || rc=$?
+import json, os, sys
+
+rows_file, host_ver, json_mode = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+results = []
+all_ok = True
+
+with open(rows_file, encoding="utf-8") as fh:
+    for line in fh:
+        line = line.rstrip("\n")
+        if not line:
+            continue
+        (app, mode, profile, color, badge, cs_ok, l_icon, t_icon, r_ver, v_parity, mgy, mgy_ok) = line.split("\t")
+        item_ok = (
+            cs_ok == "true"
+            and l_icon == "true"
+            and t_icon == "true"
+            and mgy_ok == "true"
+            and v_parity != "outdated"
+        )
+        if not item_ok:
+            all_ok = False
+        results.append({
+            "launcher": app,
+            "name": os.path.basename(app).removesuffix(".app"),
+            "mode": mode,
+            "profile": profile or None,
+            "color": color,
+            "badge": badge or None,
+            "codesignValid": cs_ok == "true",
+            "launcherIconOk": l_icon == "true",
+            "targetIconOk": t_icon == "true",
+            "runtimeVersion": r_ver or None,
+            "versionParity": v_parity,
+            "mgyProfile": mgy or None,
+            "mgyProfileValid": mgy_ok == "true",
+            "ok": item_ok,
+        })
+
+payload = {
+    "ok": all_ok,
+    "hostVersion": host_ver or None,
+    "count": len(results),
+    "launchers": results,
+}
+
+if json_mode:
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+else:
+    if not results:
+        print("No managed agy-icon launchers found to verify.")
+    else:
+        print(f"Host Antigravity: {host_ver or 'not found'}")
+        print(f"{'LAUNCHER':<26} {'SIGN':<6} {'ICON':<10} {'VERSION':<10} {'MGY':<6} {'STATUS'}")
+        for r in results:
+            sign = "OK" if r["codesignValid"] else "FAIL"
+            icon = "OK" if (r["launcherIconOk"] and r["targetIconOk"]) else "NEEDS_SYNC"
+            ver = r["versionParity"]
+            mgy = "OK" if r["mgyProfileValid"] else "MISSING"
+            st = "PASS" if r["ok"] else "WARN"
+            print(f"{r['name']:<26} {sign:<6} {icon:<10} {ver:<10} {mgy:<6} {st}")
+
+sys.exit(0 if all_ok else 1)
+PY
+  /bin/rm -f "$tmp_rows"
+  return "$rc"
+}
+
+cmd_studio() {
+  local out_file="/tmp/antigravity-icon-studio.html"
+  local search_dir=""
+  local open_browser=1
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --out)     out_file="${2:-}"; shift 2 ;;
+      --dir)     search_dir="${2:-}"; shift 2 ;;
+      --no-open) open_browser=0; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  local template="$ROOT_DIR/src/studio.html"
+  if [[ ! -f "$template" ]]; then
+    echo "Studio template not found: $template" >&2
+    exit 1
+  fi
+
+  local tmp_dir glyph_png=""
+  tmp_dir="$(/usr/bin/mktemp -d /tmp/agy-studio.XXXXXX)"
+
+  local host_app
+  host_app="$(detect_host_app)"
+  if [[ -d "$host_app" ]] && command -v clang >/dev/null 2>&1; then
+    local helper
+    helper="$(get_cached_helper 2>/dev/null || true)"
+    if [[ -n "$helper" && -x "$helper" ]]; then
+      if "$helper" extract-mark "$host_app" "$tmp_dir/glyph.png" >/dev/null 2>&1 && [[ -f "$tmp_dir/glyph.png" ]]; then
+        glyph_png="$tmp_dir/glyph.png"
+      fi
+    fi
+  fi
+
+  local existing_file="$tmp_dir/existing.tsv"
+  : > "$existing_file"
+  local app
+  while IFS= read -r app; do
+    [[ -n "$app" && -f "$app/Contents/Resources/launcher.conf" ]] || continue
+    local MODE="" COLOR="" BADGE="" PROFILE=""
+    # shellcheck disable=SC1090
+    source "$app/Contents/Resources/launcher.conf"
+    printf '%s\t%s\t%s\t%s\n' "$(basename "$app" .app)" "${COLOR:-}" "${BADGE:-}" "${MODE:-}" >> "$existing_file"
+  done < <(find_launchers "$search_dir")
+
+  /bin/mkdir -p "$(dirname "$out_file")"
+  /usr/bin/python3 - "$template" "$out_file" "$glyph_png" "$existing_file" << 'PY'
+import base64, json, os, sys
+
+template_path, out_path, glyph_png, existing_file = sys.argv[1:5]
+glyph_data_url = None
+if glyph_png and os.path.isfile(glyph_png):
+    b64 = base64.b64encode(open(glyph_png, "rb").read()).decode("ascii")
+    glyph_data_url = "data:image/png;base64," + b64
+
+existing = []
+if os.path.isfile(existing_file):
+    with open(existing_file, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            name, color, badge, mode = line.split("\t")
+            existing.append({"name": name, "color": color, "badge": badge, "mode": mode})
+
+studio_json = json.dumps({"glyphDataUrl": glyph_data_url, "existing": existing}, ensure_ascii=False)
+html = open(template_path, encoding="utf-8").read().replace("__STUDIO_DATA__", studio_json, 1)
+with open(out_path, "w", encoding="utf-8") as fh:
+    fh.write(html)
+PY
+  /bin/rm -rf "$tmp_dir"
+
+  echo "Generated Antigravity Icon Studio: $out_file"
+  if [[ "$open_browser" -eq 1 ]]; then
+    /usr/bin/open "$out_file" >/dev/null 2>&1 || true
+  fi
 }
 
 read_plugin_version() {
@@ -1577,12 +1889,16 @@ cmd_update() {
   fi
 
   local services_dir="${services_dir_opt:-$rh/Library/Services}"
-  local default_wf="$services_dir/发送路径索引到 Antigravity.workflow"
-  if [[ "$with_quick_action" -eq 1 && -d "$default_wf" ]]; then
-    if [[ -n "$services_dir_opt" ]]; then
-      "$repo_dir/bin/agy-icon" install-quick-action --services-dir "$services_dir"
-    else
-      "$repo_dir/bin/agy-icon" install-quick-action
+  if [[ "$with_quick_action" -eq 1 ]]; then
+    local wf_zh="$services_dir/发送路径索引到 Antigravity.workflow"
+    local wf_en="$services_dir/Send Path Index to Antigravity.workflow"
+    local svc_args=()
+    [[ -n "$services_dir_opt" ]] && svc_args+=(--services-dir "$services_dir")
+    if [[ -d "$wf_zh" ]]; then
+      "$repo_dir/bin/agy-icon" install-quick-action --lang zh ${svc_args[@]+"${svc_args[@]}"}
+    fi
+    if [[ -d "$wf_en" ]]; then
+      "$repo_dir/bin/agy-icon" install-quick-action --lang en ${svc_args[@]+"${svc_args[@]}"}
     fi
   fi
 }
@@ -1896,9 +2212,13 @@ cmd_doctor() {
     fi
   done < <(list_profile_homes)
 
-  local qa_dir="$rh/Library/Services/发送路径索引到 Antigravity.workflow"
-  if [[ -d "$qa_dir" ]]; then
-    echo "QuickAction: installed ($qa_dir)"
+  local qa_found=()
+  local wf
+  for wf in "$rh/Library/Services/"*Antigravity*.workflow; do
+    [[ -d "$wf" ]] && qa_found+=("$(basename "$wf" .workflow)")
+  done
+  if [[ ${#qa_found[@]} -gt 0 ]]; then
+    echo "QuickAction: installed (${qa_found[*]})"
   else
     echo "QuickAction: not installed (optional; run: agy-icon install-quick-action)"
   fi
@@ -1938,6 +2258,8 @@ main() {
     install-quick-action)   cmd_install_quick_action "$@" ;;
     uninstall-quick-action) cmd_uninstall_quick_action "$@" ;;
     send-path)              cmd_send_path "$@" ;;
+    studio)                 cmd_studio "$@" ;;
+    verify)                 cmd_verify "$@" ;;
     update)                 cmd_update "$@" ;;
     doctor)                 cmd_doctor ;;
     presets)        cmd_presets ;;

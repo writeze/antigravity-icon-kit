@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-upload macOS helper: format local file path index and paste into Antigravity's prompt box."""
+"""Zero-upload macOS helper: format local file path index and route to a specific Antigravity account."""
 
 import argparse
 import os
@@ -9,6 +9,29 @@ import time
 from urllib.parse import unquote, urlparse
 
 ANTIGRAVITY_BUNDLE_ID = "com.google.antigravity"
+
+
+def detect_lang(pref="auto"):
+    if pref in ("en", "zh"):
+        return pref
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        val = (os.environ.get(key) or "").lower()
+        if val.startswith("zh"):
+            return "zh"
+        if val and val not in ("c", "posix"):
+            return "en"
+    try:
+        res = subprocess.run(
+            ["/usr/bin/defaults", "read", "-g", "AppleLocale"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        )
+        if res.returncode == 0 and res.stdout.strip().lower().startswith("zh"):
+            return "zh"
+    except Exception:
+        pass
+    return "en"
 
 
 def normalize_path(raw):
@@ -37,18 +60,19 @@ def format_size(num_bytes):
     return f"{val:.2f} {units[idx]}"
 
 
-def describe_path(path):
+def describe_path(path, lang="en"):
     """Inspect only stat metadata — never reads file contents."""
+    folder_lbl = "文件夹" if lang == "zh" else "Folder"
     try:
         st = os.stat(path)
         if os.path.isdir(path):
-            return f"{path} (文件夹)"
+            return f"{path} ({folder_lbl})"
         return f"{path} ({format_size(st.st_size)})"
     except OSError:
         return path
 
 
-def build_index_text(paths, plain=False):
+def build_index_text(paths, plain=False, lang="en"):
     deduped = []
     seen = set()
     for raw in paths:
@@ -60,9 +84,10 @@ def build_index_text(paths, plain=False):
         return "", 0
     if plain:
         return "\n".join(deduped), len(deduped)
+    tag = "[本地文件索引]" if lang == "zh" else "[Local File Index]"
     if len(deduped) == 1:
-        return f"[本地文件索引] {describe_path(deduped[0])}", 1
-    lines = ["[本地文件索引]"] + [f"- {describe_path(p)}" for p in deduped]
+        return f"{tag} {describe_path(deduped[0], lang=lang)}", 1
+    lines = [tag] + [f"- {describe_path(p, lang=lang)}" for p in deduped]
     return "\n".join(lines), len(deduped)
 
 
@@ -80,40 +105,106 @@ def notify_macos(title, message):
     )
 
 
-def activate_frontmost_antigravity():
+def process_matches_profile(cmdline, profile):
+    """Return True if a running Antigravity process cmdline belongs to `profile` (or `main`)."""
+    cmd = (cmdline or "").strip()
+    if not profile:
+        return True
+    lower_cmd = cmd.lower()
+    is_isolated = (
+        "/.antigravity-profiles/" in cmd
+        or "runtimes.noindex/" in lower_cmd
+        or "--user-data-dir=" in lower_cmd
+        or "--user-data-dir " in lower_cmd
+    )
+    if profile == "main":
+        return not is_isolated
+
+    markers = [
+        f"/.antigravity-profiles/{profile}/",
+        f"/.antigravity-profiles/{profile} ",
+        f"/.antigravity-profiles/{profile}\"",
+        f"antigravity {profile}.app",
+        f"antigravity-{profile}.app",
+        f"antigravity_{profile}.app",
+    ]
+    if any(m.lower() in lower_cmd for m in markers):
+        return True
+    # Also match end-of-line profile folder (e.g. --user-data-dir=/.../.antigravity-profiles/<profile>)
+    if lower_cmd.endswith(f"/.antigravity-profiles/{profile.lower()}"):
+        return True
+    return False
+
+
+def get_process_cmdline(pid):
+    try:
+        res = subprocess.run(
+            ["/bin/ps", "-p", str(int(pid)), "-o", "args="],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        )
+        if res.returncode == 0:
+            return res.stdout.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def list_running_antigravity_pids():
+    """Return list of (pid, on_screen_rank) ordered from frontmost window to back."""
     jxa = f"""
 ObjC.import("AppKit");
 ObjC.import("CoreGraphics");
 const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("{ANTIGRAVITY_BUNDLE_ID}");
-const pids = new Set();
+const pids = [];
+const pidSet = new Set();
 for (let i = 0; i < (apps ? apps.count : 0); i++) {{
-  pids.add(Number(apps.objectAtIndex(i).processIdentifier));
+  const p = Number(apps.objectAtIndex(i).processIdentifier);
+  if (!pidSet.has(p)) {{ pidSet.add(p); pids.push(p); }}
 }}
-let targetPid = null;
+const order = [];
+const seenOrder = new Set();
 const rawWins = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
 const wins = rawWins ? ObjC.deepUnwrap(rawWins) : [];
 if (Array.isArray(wins)) {{
   for (const w of wins) {{
     const pid = Number(w.kCGWindowOwnerPID);
-    if (pids.has(pid) && Number(w.kCGWindowLayer || 0) === 0) {{
-      targetPid = pid;
-      break;
+    if (pidSet.has(pid) && Number(w.kCGWindowLayer || 0) === 0 && !seenOrder.has(pid)) {{
+      seenOrder.add(pid);
+      order.push(pid);
     }}
   }}
 }}
-if (!targetPid && apps && apps.count > 0) {{
-  targetPid = Number(apps.objectAtIndex(0).processIdentifier);
+for (const p of pids) {{
+  if (!seenOrder.has(p)) order.push(p);
 }}
-if (targetPid) {{
-  const target = $.NSRunningApplication.runningApplicationWithProcessIdentifier(targetPid);
-  if (target && !target.isNil()) {{
-    target.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
-    "activated";
-  }} else {{
-    "not_found";
-  }}
+JSON.stringify(order);
+"""
+    try:
+        res = subprocess.run(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa],
+            capture_output=True,
+            text=True,
+            timeout=3.0,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            import json
+            return [int(x) for x in json.loads(res.stdout.strip())]
+    except Exception:
+        pass
+    return []
+
+
+def activate_pid(pid):
+    jxa = f"""
+ObjC.import("AppKit");
+const target = $.NSRunningApplication.runningApplicationWithProcessIdentifier({int(pid)});
+if (target && !target.isNil()) {{
+  target.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+  "activated";
 }} else {{
-  "not_running";
+  "not_found";
 }}
 """
     res = subprocess.run(
@@ -122,12 +213,70 @@ if (targetPid) {{
         text=True,
         timeout=3.0,
     )
-    out = (res.stdout or "").strip()
-    if out == "activated":
-        return True
-    # Fallback: launch Antigravity if not currently running
+    return (res.stdout or "").strip() == "activated"
+
+
+def find_profile_launcher(profile):
+    """Locate a launcher .app for `profile` in /Applications or ~/Applications (matching MGYProfile or name)."""
+    if not profile or profile == "main":
+        return None
+    home = os.path.expanduser("~")
+    candidates = [
+        os.path.join("/Applications", f"Antigravity {profile}.app"),
+        os.path.join(home, "Applications", f"Antigravity {profile}.app"),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    for base in ("/Applications", os.path.join(home, "Applications")):
+        if not os.path.isdir(base):
+            continue
+        try:
+            for entry in os.listdir(base):
+                if not entry.endswith(".app"):
+                    continue
+                app_path = os.path.join(base, entry)
+                plist_path = os.path.join(app_path, "Contents", "Info.plist")
+                if not os.path.isfile(plist_path):
+                    continue
+                res = subprocess.run(
+                    ["/usr/bin/defaults", "read", plist_path, "MGYProfile"],
+                    capture_output=True,
+                    text=True,
+                    timeout=1.5,
+                )
+                if res.returncode == 0 and res.stdout.strip() == profile:
+                    return app_path
+        except OSError:
+            continue
+    return None
+
+
+def activate_antigravity(profile=None):
+    """Activate the matching Antigravity window. Returns (was_running, target_desc)."""
+    pids = list_running_antigravity_pids()
+    target_pid = None
+    if profile:
+        for pid in pids:
+            if process_matches_profile(get_process_cmdline(pid), profile):
+                target_pid = pid
+                break
+    elif pids:
+        target_pid = pids[0]
+
+    if target_pid is not None and activate_pid(target_pid):
+        return True, profile or "frontmost"
+
+    # Not currently running: launch the right profile launcher if known, otherwise main Antigravity
+    if profile and profile != "main":
+        launcher = find_profile_launcher(profile)
+        if launcher:
+            subprocess.run(["/usr/bin/open", launcher], capture_output=True, text=True)
+            return False, profile
+        return False, profile
+
     subprocess.run(["/usr/bin/open", "-b", ANTIGRAVITY_BUNDLE_ID], capture_output=True, text=True)
-    return False
+    return False, profile or "main"
 
 
 def send_cmd_v():
@@ -138,20 +287,25 @@ def send_cmd_v():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Format local file paths as a zero-upload index and paste into Antigravity's prompt box."
+        description="Format local file paths as a zero-upload index and route into Antigravity's prompt box."
     )
     parser.add_argument("paths", nargs="*", help="Local file or folder paths")
-    parser.add_argument("--plain", action="store_true", help="Output bare paths without [本地文件索引] prefix/sizes")
+    parser.add_argument("--profile", default="", help="Target Antigravity profile name (or 'main' for primary account)")
+    parser.add_argument("--lang", choices=["auto", "en", "zh"], default="auto", help="Output language (default: auto)")
+    parser.add_argument("--plain", action="store_true", help="Output bare paths without index prefix/sizes")
     parser.add_argument("--print-only", action="store_true", help="Print formatted text to stdout only")
     parser.add_argument("--copy-only", action="store_true", help="Copy to clipboard without activating Antigravity or pasting")
     parser.add_argument("--no-notify", action="store_true", help="Suppress fallback macOS notifications")
     args = parser.parse_args()
 
+    lang = detect_lang(args.lang)
+    profile = (args.profile or "").strip()
+
     raw_paths = list(args.paths)
     if not raw_paths and not sys.stdin.isatty():
         raw_paths = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
 
-    text, count = build_index_text(raw_paths, plain=args.plain)
+    text, count = build_index_text(raw_paths, plain=args.plain, lang=lang)
     if count == 0:
         sys.stderr.write("No valid paths provided.\n")
         return 1
@@ -168,16 +322,33 @@ def main():
         sys.stdout.write(text + "\n")
         return 0
 
-    was_running = activate_frontmost_antigravity()
+    was_running, target_desc = activate_antigravity(profile=profile or None)
+    if lang == "zh":
+        n_title = f"Antigravity 路径索引 ({profile})" if profile else "Antigravity 路径索引"
+        msg_not_running = (
+            f"已为「{target_desc}」复制 {count} 项本地路径（0 B 上传），窗口就绪后按 ⌘V 粘贴"
+            if profile
+            else f"已复制 {count} 项本地路径（0 B 上传），窗口就绪后按 ⌘V 粘贴"
+        )
+        msg_no_paste = f"已复制 {count} 项路径（0 B 上传），按 ⌘V 粘贴到提示框（授予辅助功能权限后可自动粘贴）"
+    else:
+        n_title = f"Antigravity Path Index ({profile})" if profile else "Antigravity Path Index"
+        msg_not_running = (
+            f"Copied {count} local path(s) for '{target_desc}' (0 B uploaded). Press ⌘V once the window opens."
+            if profile
+            else f"Copied {count} local path(s) (0 B uploaded). Press ⌘V once the window opens."
+        )
+        msg_no_paste = f"Copied {count} local path(s) (0 B uploaded). Press ⌘V to paste (grant Accessibility permission for auto-paste)."
+
     if not was_running:
         if not args.no_notify:
-            notify_macos("Antigravity 路径索引", f"已复制 {count} 项本地路径（0 B 上传），窗口就绪后按 ⌘V 粘贴")
+            notify_macos(n_title, msg_not_running)
         return 0
 
-    time.sleep(0.15)
+    time.sleep(0.16)
     pasted = send_cmd_v()
     if not pasted and not args.no_notify:
-        notify_macos("Antigravity 路径索引", f"已复制 {count} 项路径（0 B 上传），按 ⌘V 粘贴到提示框（授予辅助功能权限后可自动粘贴）")
+        notify_macos(n_title, msg_no_paste)
     return 0
 
 

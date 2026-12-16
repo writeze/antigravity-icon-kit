@@ -10,9 +10,9 @@ Guidelines:
 - Only call `show_file_card` for final deliverables or files the user asked to view/locate — do not spam cards for intermediate scratch files or routine code edits.
 - If the user asks to open or locate a local file in Finder, call `show_file_card` for that path.
 
-## 2. Zero-Upload Local File Path Index (`[本地文件索引]`)
+## 2. Zero-Upload Local File Path Index (`[本地文件索引]` / `[Local File Index]`)
 
-Users can send large local files (20MB+ videos, archives, folders) into the chat prompt box **without uploading file contents** via the macOS Finder Quick Action (`发送路径索引到 Antigravity`, installed with `agy-icon install-quick-action`) or `⌥⌘C` + `⌘V`:
+Users can send large local files (20MB+ videos, archives, folders) into the chat prompt box **without uploading file contents** via the macOS Finder Quick Action (global or account-routed with `agy-icon install-quick-action [--profile <name>]`) or `⌥⌘C` + `⌘V`:
 
-- When a user message contains `[本地文件索引] /abs/path/to/file (size)` (or a multi-line `[本地文件索引]` list), treat those paths as local file references that were intentionally not uploaded.
+- When a user message contains `[本地文件索引] /abs/path/to/file (size)` or `[Local File Index] /abs/path/to/file (size)` (single-line or bulleted list), treat those paths as local file references that were intentionally not uploaded.
 - Operate directly on the local paths with available tools/commands rather than asking the user to upload the file.

@@ -5,15 +5,97 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 
 const root = document.getElementById('root');
-const app = new App({ name: 'Finder Reveal', version: '1.0.0' }, {});
+const app = new App({ name: 'Finder Reveal', version: '0.7.0' }, {});
+
+const I18N = {
+  zh: {
+    defaultTitle: '本地文件',
+    defaultTitlePlural: (n) => `本地文件 (${n})`,
+    loading: '正在读取文件信息...',
+    empty: '没有可显示的文件',
+    hint: '双击直达访达 · 空格预览 · ⌘C 复制',
+    rowTitle: '单击选中（空格预览 / 回车访达 / ⌘C 复制），双击直接定位访达',
+    finder: '访达',
+    finderTitle: '在 macOS 访达中显示并选中',
+    preview: '预览',
+    previewTitle: '使用 macOS 快速查看预览 (Space)',
+    open: '打开',
+    openTitle: '用系统默认应用打开',
+    copyPath: '复制路径',
+    copyPathTitle: '复制完整路径 (⌘C)',
+    copyAll: '复制全部',
+    copyAllTitle: '复制卡片中全部绝对路径',
+    copyIndex: '复制索引',
+    copyIndexTitle: '以 [本地文件索引] 格式复制全部路径（0 B 上传）',
+    busyReveal: '正在打开访达...',
+    busyPreview: '正在打开预览...',
+    busyOpen: '正在打开...',
+    busyCopy: '正在复制...',
+    busyBulkAll: '正在复制全部路径...',
+    busyBulkIndex: '正在复制索引...',
+    okReveal: '已在访达中定位',
+    okPreview: '已打开快速查看',
+    okOpen: '已用默认应用打开',
+    okCopy: '已复制路径',
+    okBulkAll: (n) => `已复制 ${n} 条路径`,
+    okBulkIndex: '已复制路径索引',
+    errAction: '操作失败',
+    errCopy: '复制失败',
+    errCall: '调用失败',
+  },
+  en: {
+    defaultTitle: 'Local File',
+    defaultTitlePlural: (n) => `Local Files (${n})`,
+    loading: 'Reading file metadata...',
+    empty: 'No files to display',
+    hint: 'Double-click Finder · Space preview · ⌘C copy',
+    rowTitle: 'Click to select (Space: Quick Look, Enter: Finder, ⌘C: Copy) · Double-click to reveal',
+    finder: 'Finder',
+    finderTitle: 'Reveal in macOS Finder (Enter)',
+    preview: 'Quick Look',
+    previewTitle: 'Preview with macOS Quick Look (Space)',
+    open: 'Open',
+    openTitle: 'Open with default macOS app',
+    copyPath: 'Copy Path',
+    copyPathTitle: 'Copy absolute path (⌘C)',
+    copyAll: 'Copy All',
+    copyAllTitle: 'Copy all absolute paths',
+    copyIndex: 'Copy Index',
+    copyIndexTitle: 'Copy as zero-upload [Local File Index] list',
+    busyReveal: 'Opening Finder...',
+    busyPreview: 'Opening Quick Look...',
+    busyOpen: 'Opening...',
+    busyCopy: 'Copying...',
+    busyBulkAll: 'Copying all paths...',
+    busyBulkIndex: 'Copying path index...',
+    okReveal: 'Revealed in Finder',
+    okPreview: 'Opened Quick Look',
+    okOpen: 'Opened with default app',
+    okCopy: 'Path copied',
+    okBulkAll: (n) => `Copied ${n} paths`,
+    okBulkIndex: 'Path index copied',
+    errAction: 'Action failed',
+    errCopy: 'Copy failed',
+    errCall: 'Call failed',
+  },
+};
+
+function detectBrowserLang() {
+  const nav = (navigator.language || '').toLowerCase();
+  return nav.startsWith('zh') ? 'zh' : 'en';
+}
+
+let activeLang = detectBrowserLang();
+const tr = () => I18N[activeLang] || I18N.en;
 
 let currentState = {
   loading: true,
-  title: '本地文件',
+  title: tr().defaultTitle,
   note: '',
   files: [],
 };
 
+let selectedIdx = 0;
 const rowStatus = new Map();
 const statusTimers = new Map();
 let headerStatus = null;
@@ -68,9 +150,10 @@ function setHeaderStatus(text, tone = 'ok', autoClearMs = 2600) {
 }
 
 async function runBulkCopy(mode, files) {
+  const L = tr();
   const paths = files.map((f) => f.path).filter(Boolean);
   if (paths.length === 0) return;
-  setHeaderStatus(mode === 'index' ? '正在复制索引...' : '正在复制全部路径...', 'info', 0);
+  setHeaderStatus(mode === 'index' ? L.busyBulkIndex : L.busyBulkAll, 'info', 0);
   try {
     const res = await app.callServerTool({
       name: 'copy_all_paths',
@@ -81,41 +164,42 @@ async function runBulkCopy(mode, files) {
       const msg =
         payload.error ||
         res?.content?.find((c) => c.type === 'text')?.text ||
-        '复制失败';
+        L.errCopy;
       setHeaderStatus(msg, 'error', 3600);
       return;
     }
     setHeaderStatus(
-      payload.message || (mode === 'index' ? '已复制路径索引' : '已复制全部路径'),
+      payload.message || (mode === 'index' ? L.okBulkIndex : L.okBulkAll(paths.length)),
       'ok',
     );
   } catch (err) {
     if (mode === 'plain' && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(paths.join('\n'));
-        setHeaderStatus(`已复制 ${paths.length} 条路径`, 'ok');
+        setHeaderStatus(L.okBulkAll(paths.length), 'ok');
         return;
       } catch {
         // ignore fallback failure
       }
     }
-    const msg = err instanceof Error ? err.message : '调用失败';
+    const msg = err instanceof Error ? err.message : L.errCall;
     setHeaderStatus(msg, 'error', 3600);
   }
 }
 
 async function runAction(action, file) {
+  const L = tr();
   const filePath = file.path;
   if (!filePath) return;
 
   const busyLabel =
     action === 'reveal_in_finder'
-      ? '正在打开访达...'
+      ? L.busyReveal
       : action === 'quick_look'
-        ? '正在打开预览...'
+        ? L.busyPreview
         : action === 'open_file'
-          ? '正在打开...'
-          : '正在复制...';
+          ? L.busyOpen
+          : L.busyCopy;
   setRowStatus(filePath, busyLabel, 'info', 0);
 
   try {
@@ -129,38 +213,38 @@ async function runAction(action, file) {
       const msg =
         payload.error ||
         res?.content?.find((c) => c.type === 'text')?.text ||
-        '操作失败';
+        L.errAction;
       setRowStatus(filePath, msg, 'error', 4000);
       return;
     }
 
     if (action === 'reveal_in_finder') {
-      setRowStatus(filePath, payload.message || '已在访达中定位', 'ok');
+      setRowStatus(filePath, payload.message || L.okReveal, 'ok');
     } else if (action === 'quick_look') {
-      setRowStatus(filePath, payload.message || '已打开快速查看', 'ok');
+      setRowStatus(filePath, payload.message || L.okPreview, 'ok');
     } else if (action === 'open_file') {
-      setRowStatus(filePath, '已用默认应用打开', 'ok');
+      setRowStatus(filePath, L.okOpen, 'ok');
     } else if (action === 'copy_path') {
-      setRowStatus(filePath, '已复制路径', 'ok');
+      setRowStatus(filePath, L.okCopy, 'ok');
     }
   } catch (err) {
-    // Clipboard fallback if needed
     if (action === 'copy_path' && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(filePath);
-        setRowStatus(filePath, '已复制路径', 'ok');
+        setRowStatus(filePath, L.okCopy, 'ok');
         return;
       } catch {
         // ignore fallback failure
       }
     }
-    const msg = err instanceof Error ? err.message : '调用失败';
+    const msg = err instanceof Error ? err.message : L.errCall;
     setRowStatus(filePath, msg, 'error', 4000);
   }
 }
 
 function render() {
   if (!root) return;
+  const L = tr();
 
   if (currentState.loading) {
     root.innerHTML = `
@@ -169,7 +253,7 @@ function render() {
           <div class="title-wrap">
             <span class="title">${escapeHtml(currentState.title)}</span>
           </div>
-          <span class="hint">正在读取文件信息...</span>
+          <span class="hint">${escapeHtml(L.loading)}</span>
         </div>
       </div>
     `;
@@ -182,12 +266,15 @@ function render() {
       <div class="card">
         <div class="header">
           <span class="title">${escapeHtml(currentState.title)}</span>
-          <span class="hint">没有可显示的文件</span>
+          <span class="hint">${escapeHtml(L.empty)}</span>
         </div>
       </div>
     `;
     return;
   }
+
+  if (selectedIdx >= files.length) selectedIdx = files.length - 1;
+  if (selectedIdx < 0) selectedIdx = 0;
 
   const rowsHtml = files
     .map((file, idx) => {
@@ -203,16 +290,18 @@ function render() {
 
       const previewBtnHtml =
         file.exists && !file.isDirectory
-          ? `<button type="button" class="btn btn-secondary" data-action="quick_look" data-idx="${idx}" title="使用 macOS 快速查看预览">预览</button>`
+          ? `<button type="button" class="btn btn-secondary" data-action="quick_look" data-idx="${idx}" title="${escapeHtml(L.previewTitle)}">${escapeHtml(L.preview)}</button>`
           : '';
 
       const openBtnHtml =
         file.exists && file.openAllowed && !file.isDirectory
-          ? `<button type="button" class="btn btn-secondary" data-action="open_file" data-idx="${idx}" title="用系统默认应用打开">打开</button>`
+          ? `<button type="button" class="btn btn-secondary" data-action="open_file" data-idx="${idx}" title="${escapeHtml(L.openTitle)}">${escapeHtml(L.open)}</button>`
           : '';
 
+      const selCls = idx === selectedIdx && files.length > 0 ? 'row-selected' : '';
+
       return `
-        <div class="row ${file.exists ? '' : 'row-missing'}" data-idx="${idx}" title="双击直接在访达中显示">
+        <div class="row ${file.exists ? '' : 'row-missing'} ${selCls}" data-idx="${idx}" tabindex="0" title="${escapeHtml(L.rowTitle)}">
           <div class="row-left">
             <div class="badge badge-${escapeHtml(file.kind || 'file')}">${escapeHtml(badge)}</div>
             <div class="info">
@@ -224,15 +313,15 @@ function render() {
             </div>
           </div>
           <div class="actions">
-            <button type="button" class="btn btn-primary" data-action="reveal_in_finder" data-idx="${idx}" title="在 macOS 访达中显示并选中">
+            <button type="button" class="btn btn-primary" data-action="reveal_in_finder" data-idx="${idx}" title="${escapeHtml(L.finderTitle)}">
               <svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3.05a1.5 1.5 0 0 1 1.15.54l.85 1.02c.19.23.47.36.77.36h3.18A1.5 1.5 0 0 1 14 6.42v5.08A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
               </svg>
-              <span>访达</span>
+              <span>${escapeHtml(L.finder)}</span>
             </button>
             ${previewBtnHtml}
             ${openBtnHtml}
-            <button type="button" class="btn btn-ghost" data-action="copy_path" data-idx="${idx}" title="复制完整路径">复制路径</button>
+            <button type="button" class="btn btn-ghost" data-action="copy_path" data-idx="${idx}" title="${escapeHtml(L.copyPathTitle)}">${escapeHtml(L.copyPath)}</button>
           </div>
         </div>
       `;
@@ -248,11 +337,11 @@ function render() {
       ? `
         <div class="header-actions">
           ${headerStatusHtml}
-          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="plain" title="复制卡片中全部绝对路径">复制全部</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="index" title="以 [本地文件索引] 格式复制全部路径（0 B 上传）">复制索引</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="plain" title="${escapeHtml(L.copyAllTitle)}">${escapeHtml(L.copyAll)}</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="index" title="${escapeHtml(L.copyIndexTitle)}">${escapeHtml(L.copyIndex)}</button>
         </div>
       `
-      : `<div class="header-actions">${headerStatusHtml}<span class="hint">双击条目直达访达</span></div>`;
+      : `<div class="header-actions">${headerStatusHtml}<span class="hint">${escapeHtml(L.hint)}</span></div>`;
 
   root.innerHTML = `
     <div class="card">
@@ -279,6 +368,7 @@ function render() {
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
       const idx = Number(btn.getAttribute('data-idx'));
+      selectedIdx = idx;
       const action = btn.getAttribute('data-action');
       const file = files[idx];
       if (file && action) {
@@ -288,8 +378,16 @@ function render() {
   });
 
   root.querySelectorAll('.row[data-idx]').forEach((rowEl) => {
+    rowEl.addEventListener('click', () => {
+      const idx = Number(rowEl.getAttribute('data-idx'));
+      if (selectedIdx !== idx) {
+        selectedIdx = idx;
+        render();
+      }
+    });
     rowEl.addEventListener('dblclick', () => {
       const idx = Number(rowEl.getAttribute('data-idx'));
+      selectedIdx = idx;
       const file = files[idx];
       if (file) {
         runAction('reveal_in_finder', file);
@@ -298,17 +396,51 @@ function render() {
   });
 }
 
+document.addEventListener('keydown', (event) => {
+  const files = Array.isArray(currentState.files) ? currentState.files : [];
+  if (files.length === 0) return;
+  const activeFile = files[selectedIdx] || files[0];
+  if (!activeFile) return;
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    selectedIdx = (selectedIdx + 1) % files.length;
+    render();
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    selectedIdx = (selectedIdx - 1 + files.length) % files.length;
+    render();
+  } else if (event.key === ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    if (activeFile.exists && !activeFile.isDirectory) {
+      runAction('quick_look', activeFile);
+    }
+  } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (document.activeElement?.tagName === 'BUTTON') return;
+    event.preventDefault();
+    runAction('reveal_in_finder', activeFile);
+  } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
+    if (window.getSelection?.()?.toString()) return;
+    event.preventDefault();
+    runAction('copy_path', activeFile);
+  }
+});
+
 function applyTheme(ctx) {
   if (!ctx) return;
   if (ctx.theme) applyDocumentTheme(ctx.theme);
   if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  if (typeof ctx.locale === 'string' && ctx.locale) {
+    activeLang = ctx.locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
 }
 
 app.ontoolinput = ({ arguments: args }) => {
   const paths = Array.isArray(args?.paths) ? args.paths : [];
+  const L = tr();
   currentState = {
     loading: true,
-    title: args?.title || (paths.length > 1 ? `本地文件 (${paths.length})` : '本地文件'),
+    title: args?.title || (paths.length > 1 ? L.defaultTitlePlural(paths.length) : L.defaultTitle),
     note: args?.note || '',
     files: [],
   };
@@ -317,17 +449,20 @@ app.ontoolinput = ({ arguments: args }) => {
 
 app.ontoolresult = (result) => {
   const sc = result?.structuredContent;
+  if (sc?.lang === 'zh' || sc?.lang === 'en') activeLang = sc.lang;
+  const L = tr();
+  selectedIdx = 0;
   if (sc && Array.isArray(sc.files)) {
     currentState = {
       loading: false,
-      title: sc.title || '本地文件',
+      title: sc.title || L.defaultTitle,
       note: sc.note || '',
       files: sc.files,
     };
   } else {
     currentState = {
       loading: false,
-      title: '本地文件',
+      title: L.defaultTitle,
       note: '',
       files: [],
     };
@@ -337,6 +472,7 @@ app.ontoolresult = (result) => {
 
 app.onhostcontextchanged = (ctx) => {
   applyTheme(ctx);
+  render();
 };
 
 render();

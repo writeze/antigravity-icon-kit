@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Antigravity Icon Studio</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --ink: #1d1d1f;
+    --sub: #6e6e73;
+    --line: rgba(0, 0, 0, 0.09);
+    --accent: #0071e3;
+    --shadow: 0 1px 2px rgba(20, 24, 33, 0.08), 0 8px 24px rgba(20, 24, 33, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 24px 48px;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; }
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+  header h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  header p { font-size: 13px; color: var(--sub); }
+  .grid {
+    display: grid;
+    grid-template-columns: 330px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+  }
+  .sec-lbl {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--sub);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .blk { margin-bottom: 16px; }
+  .blk:last-child { margin-bottom: 0; }
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .swatch {
+    border: 1.5px solid transparent;
+    border-radius: 12px;
+    padding: 6px;
+    background: #f5f6f8;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .swatch.on { border-color: var(--accent); background: rgba(0, 113, 227, 0.08); }
+  .swatch-dot {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 6px rgba(0,0,0,0.16);
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .inp, select {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: #fafafa;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .color-pair { display: flex; align-items: center; gap: 8px; }
+  .color-pair input[type="color"] {
+    width: 36px; height: 34px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: #fff; cursor: pointer;
+  }
+  .dock-stage {
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .dock-stage.light {
+    background: linear-gradient(160deg, #eef2f7, #dbe3ee);
+    color: #1d1d1f;
+  }
+  .dock-stage.dark {
+    background: linear-gradient(160deg, #1b2230, #11151d);
+    color: #f5f5f7;
+  }
+  .dock-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.78;
+  }
+  .dock-tray {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    gap: 18px;
+    padding: 16px 20px;
+    border-radius: 22px;
+  }
+  .dock-stage.light .dock-tray {
+    background: rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 12px 30px rgba(20, 24, 33, 0.12);
+  }
+  .dock-stage.dark .dock-tray {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  }
+  .size-col { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .size-col span { font-size: 11px; opacity: 0.72; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .size-col canvas { display: block; border-radius: 22.5%; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.22)); }
+  .cmd-box {
+    background: #171a21;
+    color: #edf2f7;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+    word-break: break-all;
+    margin-bottom: 12px;
+  }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: #f3f4f6;
+    color: var(--ink);
+    font: 600 13px/1 inherit;
+    cursor: pointer;
+  }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { opacity: 0.92; }
+  .profiles-list {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .prof-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #f3f4f6;
+    font-size: 12px;
+    color: var(--ink);
+  }
+  .prof-dot { width: 12px; height: 12px; border-radius: 4px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Antigravity Icon Studio</h1>
+      <p id="subLine">Preview real macOS squircle icons at 32 / 64 / 128 px against Light &amp; Dark Docks.</p>
+    </div>
+    <p id="glyphNote"></p>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="blk">
+        <div class="sec-lbl"><span>Presets</span><span id="colorSpec"></span></div>
+        <div class="swatches" id="presetGrid"></div>
+      </div>
+
+      <div class="blk">
+        <div class="sec-lbl"><span>Custom Gradient / Solid</span><label style="font-weight:500"><input type="checkbox" id="useGrad" checked /> Dual-stop</label></div>
+        <div class="row2">
+          <div class="color-pair"><input type="color" id="c1" value="#0F766E" /><input class="inp" id="hex1" value="#0F766E" /></div>
+          <div class="color-pair" id="c2Wrap"><input type="color" id="c2" value="#312E81" /><input class="inp" id="hex2" value="#312E81" /></div>
+        </div>
+      </div>
+
+      <div class="blk row2">
+        <div>
+          <div class="sec-lbl"><span>Mode</span></div>
+          <select id="modeSel">
+            <option value="profile">Multi-Account Profile</option>
+            <option value="single">Single-App Launcher</option>
+          </select>
+        </div>
+        <div>
+          <div class="sec-lbl"><span>Profile / Name</span></div>
+          <input class="inp" id="profInput" value="work" maxlength="32" />
+        </div>
+      </div>
+
+      <div class="blk">
+        <div class="sec-lbl"><span>Corner Pill Badge (optional, 1–5 chars)</span><span id="badgeHint"></span></div>
+        <input class="inp" id="badgeInput" value="WORK" maxlength="6" placeholder="e.g. WORK, LAB, 2" />
+      </div>
+
+      <div class="blk" id="existingBlk" style="display:none">
+        <div class="sec-lbl"><span>Existing Launchers on This Mac</span></div>
+        <div class="profiles-list" id="existingList"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="dock-stage light">
+        <div class="dock-head"><span>macOS Light Dock</span><span>Check 32 px badge legibility</span></div>
+        <div class="dock-tray">
+          <div class="size-col"><canvas id="l128" width="128" height="128"></canvas><span>128 px</span></div>
+          <div class="size-col"><canvas id="l64" width="64" height="64"></canvas><span>64 px</span></div>
+          <div class="size-col"><canvas id="l32" width="32" height="32"></canvas><span>32 px</span></div>
+        </div>
+      </div>
+
+      <div class="dock-stage dark">
+        <div class="dock-head"><span>macOS Dark Dock</span><span>Check contrast &amp; rim highlight</span></div>
+        <div class="dock-tray">
+          <div class="size-col"><canvas id="d128" width="128" height="128"></canvas><span>128 px</span></div>
+          <div class="size-col"><canvas id="d64" width="64" height="64"></canvas><span>64 px</span></div>
+          <div class="size-col"><canvas id="d32" width="32" height="32"></canvas><span>32 px</span></div>
+        </div>
+      </div>
+
+      <div class="sec-lbl"><span>Ready-to-run CLI Command</span><span id="copyState"></span></div>
+      <div class="cmd-box" id="cmdOut"></div>
+      <div class="btn-row">
+        <button type="button" class="btn pri" id="copyBtn">Copy Command</button>
+        <button type="button" class="btn" id="copyQaBtn">Copy + Finder Quick Action</button>
+        <button type="button" class="btn" id="dlBtn">Download 1024 px PNG</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const STUDIO_DATA = __STUDIO_DATA__;
+
+const PRESETS = [
+  { name: 'aurora',   c1: '#0F766E', c2: '#312E81' },
+  { name: 'ocean',    c1: '#1D4ED8', c2: '#0F766E' },
+  { name: 'dusk',     c1: '#4C1D95', c2: '#9D174D' },
+  { name: 'carbon',   c1: '#334155', c2: '#0F172A' },
+  { name: 'midnight', c1: '#1D3557', c2: null },
+  { name: 'graphite', c1: '#1C1F26', c2: null },
+  { name: 'indigo',   c1: '#4C3A9E', c2: null },
+  { name: 'forest',   c1: '#115E59', c2: null },
+  { name: 'slate',    c1: '#334155', c2: null },
+  { name: 'plum',     c1: '#581C87', c2: null },
+  { name: 'teal',     c1: '#0F766E', c2: null },
+  { name: 'crimson',  c1: '#7F1D1D', c2: null },
+];
+
+const state = { c1: '#0F766E', c2: '#312E81', grad: true, badge: 'WORK', mode: 'profile', profile: 'work' };
+const $ = (id) => document.getElementById(id);
+
+let glyphImg = null;
+if (STUDIO_DATA.glyphDataUrl) {
+  const img = new Image();
+  img.onload = () => { glyphImg = img; renderAll(); };
+  img.src = STUDIO_DATA.glyphDataUrl;
+  $('glyphNote').textContent = 'Using real glyph extracted from Antigravity.app';
+} else {
+  $('glyphNote').textContent = 'Preview glyph (run on a Mac with Antigravity.app for live glyph)';
+}
+
+if (Array.isArray(STUDIO_DATA.existing) && STUDIO_DATA.existing.length) {
+  $('existingBlk').style.display = '';
+  $('existingList').innerHTML = STUDIO_DATA.existing.map((item) => {
+    const bg = item.color.includes(',')
+      ? `linear-gradient(135deg,${item.color.split(',')[0]},${item.color.split(',')[1]})`
+      : (item.color.startsWith('#') ? item.color : '#334155');
+    return `<span class="prof-chip"><span class="prof-dot" style="background:${bg}"></span>${item.name}${item.badge && item.badge !== '-' ? ` · ${item.badge}` : ''}</span>`;
+  }).join('');
+}
+
+function drawSquircle(ctx, size) {
+  const r = size * 0.225;
+  ctx.beginPath();
+  ctx.moveTo(r, 0);
+  ctx.arcTo(size, 0, size, size, r);
+  ctx.arcTo(size, size, 0, size, r);
+  ctx.arcTo(0, size, 0, 0, r);
+  ctx.arcTo(0, 0, size, 0, r);
+  ctx.closePath();
+}
+
+function renderIconTo(canvas, size) {
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  drawSquircle(ctx, size);
+  ctx.clip();
+
+  const grad = state.grad
+    ? ctx.createLinearGradient(0, 0, size, size)
+    : ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, state.c1);
+  grad.addColorStop(1, state.grad ? state.c2 : state.c1);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle top highlight sheen matching agy-icon-helper.m
+  const sheen = ctx.createLinearGradient(0, 0, 0, size * 0.55);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, size, size);
+
+  // Glyph
+  if (glyphImg) {
+    const pad = size * 0.14;
+    ctx.drawImage(glyphImg, pad, pad, size - pad * 2, size - pad * 2);
+  } else {
+    const g = ctx.createLinearGradient(size * 0.25, size * 0.2, size * 0.78, size * 0.8);
+    g.addColorStop(0, '#34D399');
+    g.addColorStop(0.5, '#38BDF8');
+    g.addColorStop(1, '#F59E0B');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, size * 0.22);
+    ctx.bezierCurveTo(size * 0.61, size * 0.22, size * 0.71, size * 0.57, size * 0.78, size * 0.75);
+    ctx.bezierCurveTo(size * 0.8, size * 0.8, size * 0.74, size * 0.82, size * 0.7, size * 0.78);
+    ctx.bezierCurveTo(size * 0.63, size * 0.69, size * 0.58, size * 0.58, size * 0.5, size * 0.58);
+    ctx.bezierCurveTo(size * 0.42, size * 0.58, size * 0.37, size * 0.69, size * 0.3, size * 0.78);
+    ctx.bezierCurveTo(size * 0.26, size * 0.82, size * 0.2, size * 0.8, size * 0.22, size * 0.75);
+    ctx.bezierCurveTo(size * 0.29, size * 0.57, size * 0.39, size * 0.22, size * 0.5, size * 0.22);
+    ctx.fill();
+  }
+
+  // Optional bottom-right frosted pill badge
+  const badge = (state.badge || '').trim().toUpperCase().slice(0, 6);
+  if (badge) {
+    const h = size * 0.22;
+    const fontPx = Math.round(h * 0.56);
+    ctx.font = `700 ${fontPx}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    const tw = ctx.measureText(badge).width;
+    const w = Math.min(size * 0.72, Math.max(h * 1.4, tw + h * 0.72));
+    const x = size - w - size * 0.07;
+    const y = size - h - size * 0.07;
+    ctx.fillStyle = 'rgba(14, 18, 28, 0.82)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = Math.max(1, size * 0.012);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badge, x + w / 2, y + h / 2 + size * 0.006);
+  }
+
+  ctx.restore();
+}
+
+function colorSpec() {
+  const match = PRESETS.find((p) => p.c1.toUpperCase() === state.c1.toUpperCase() && (state.grad ? (p.c2 && p.c2.toUpperCase() === state.c2.toUpperCase()) : !p.c2));
+  if (match) return match.name;
+  return state.grad ? `${state.c1.toUpperCase()},${state.c2.toUpperCase()}` : state.c1.toUpperCase();
+}
+
+function buildCommand(includeQuickAction = false) {
+  const spec = colorSpec();
+  const badge = (state.badge || '').trim().toUpperCase();
+  const badgeFlag = badge ? ` --badge "${badge}"` : '';
+  const name = (state.profile || 'work').trim() || 'work';
+  if (state.mode === 'profile') {
+    const base = `agy-icon setup-profile ${name} --color "${spec}"${badgeFlag}`;
+    return includeQuickAction ? `${base} && agy-icon install-quick-action --profile ${name}` : base;
+  }
+  const appName = name === 'work' ? 'Antigravity Custom' : name;
+  return `agy-icon create --color "${spec}"${badgeFlag} --name "${appName}" && agy-icon flush-cache`;
+}
+
+function renderAll() {
+  for (const [id, sz] of [['l128',128],['l64',64],['l32',32],['d128',128],['d64',64],['d32',32]]) {
+    renderIconTo($(id), sz);
+  }
+  $('colorSpec').textContent = colorSpec();
+  $('c2Wrap').style.opacity = state.grad ? '1' : '0.35';
+  $('badgeHint').textContent = state.badge.length > 4 ? 'Keep ≤4 chars for 32 px Dock clarity' : '';
+  $('cmdOut').textContent = buildCommand(false);
+  document.querySelectorAll('.swatch').forEach((el) => {
+    el.classList.toggle('on', el.dataset.name === colorSpec());
+  });
+}
+
+$('presetGrid').innerHTML = PRESETS.map((p) => {
+  const bg = p.c2 ? `linear-gradient(135deg,${p.c1},${p.c2})` : p.c1;
+  return `<button type="button" class="swatch" data-name="${p.name}"><span class="swatch-dot" style="background:${bg}"></span>${p.name}</button>`;
+}).join('');
+
+$('presetGrid').onclick = (e) => {
+  const btn = e.target.closest('.swatch');
+  if (!btn) return;
+  const p = PRESETS.find((x) => x.name === btn.dataset.name);
+  if (!p) return;
+  state.c1 = p.c1;
+  state.grad = !!p.c2;
+  state.c2 = p.c2 || p.c1;
+  $('useGrad').checked = state.grad;
+  $('c1').value = $('hex1').value = state.c1;
+  $('c2').value = $('hex2').value = state.c2;
+  renderAll();
+};
+
+const syncHex = (key, colorEl, hexEl) => {
+  colorEl.oninput = () => { state[key] = colorEl.value.toUpperCase(); hexEl.value = state[key]; renderAll(); };
+  hexEl.oninput = () => {
+    const v = hexEl.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) { state[key] = v.toUpperCase(); colorEl.value = v; renderAll(); }
+  };
+};
+syncHex('c1', $('c1'), $('hex1'));
+syncHex('c2', $('c2'), $('hex2'));
+$('useGrad').onchange = () => { state.grad = $('useGrad').checked; renderAll(); };
+$('modeSel').onchange = () => { state.mode = $('modeSel').value; renderAll(); };
+$('profInput').oninput = () => { state.profile = $('profInput').value; renderAll(); };
+$('badgeInput').oninput = () => { state.badge = $('badgeInput').value; renderAll(); };
+
+async function copyCmd(withQa) {
+  const cmd = buildCommand(withQa);
+  try {
+    await navigator.clipboard.writeText(cmd);
+    $('copyState').textContent = 'Copied!';
+    setTimeout(() => { $('copyState').textContent = ''; }, 2000);
+  } catch {
+    prompt('Copy command:', cmd);
+  }
+}
+$('copyBtn').onclick = () => copyCmd(false);
+$('copyQaBtn').onclick = () => copyCmd(true);
+$('dlBtn').onclick = () => {
+  const c = document.createElement('canvas');
+  renderIconTo(c, 1024);
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = `antigravity-icon-${colorSpec().replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+  a.click();
+};
+
+renderAll();
+</script>
+</body>
+</html>

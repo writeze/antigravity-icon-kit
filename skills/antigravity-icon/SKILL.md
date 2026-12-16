@@ -70,11 +70,17 @@ When you run inside an isolated ParaGravity profile, `$HOME` is the profile fold
      "<plugin-root>/bin/agy-icon" apply --color "#1C1F26" --target "/Applications/Antigravity.app"
      "<plugin-root>/bin/agy-icon" reset "/Applications/Antigravity.app"
      ```
-   - Install or remove the zero-upload macOS Finder Quick Action (pastes `[本地文件索引]` into Antigravity's prompt box for 20MB+ files or folders without uploading bytes):
+   - Open the live local Icon Studio (previews 32/64/128 px icons on Light & Dark Docks) or verify launcher resilience:
+     ```bash
+     "<plugin-root>/bin/agy-icon" studio
+     "<plugin-root>/bin/agy-icon" verify --json
+     ```
+   - Install or remove the zero-upload macOS Finder Quick Action globally or routed to a specific account profile:
      ```bash
      "<plugin-root>/bin/agy-icon" install-quick-action
-     "<plugin-root>/bin/agy-icon" send-path /path/to/large-video.mp4
-     "<plugin-root>/bin/agy-icon" uninstall-quick-action
+     "<plugin-root>/bin/agy-icon" install-quick-action --profile work
+     "<plugin-root>/bin/agy-icon" send-path --profile work /path/to/large-video.mp4
+     "<plugin-root>/bin/agy-icon" uninstall-quick-action --profile work
      ```
    - Check for or install plugin & CLI updates across the main account and all ParaGravity profiles:
      ```bash

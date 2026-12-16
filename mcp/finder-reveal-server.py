@@ -13,6 +13,34 @@ DEFAULT_HTML_PATH = Path(__file__).resolve().parent / "card.html"
 PLUGIN_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "plugin.json"
 
 
+def detect_lang():
+    for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        val = (os.environ.get(key) or "").lower()
+        if val.startswith("zh"):
+            return "zh"
+        if val and val not in ("c", "posix"):
+            return "en"
+    try:
+        res = subprocess.run(
+            ["/usr/bin/defaults", "read", "-g", "AppleLocale"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        )
+        if res.returncode == 0 and res.stdout.strip().lower().startswith("zh"):
+            return "zh"
+    except Exception:
+        pass
+    return "en"
+
+
+LANG = detect_lang()
+
+
+def t(zh_text, en_text):
+    return zh_text if LANG == "zh" else en_text
+
+
 def load_plugin_version():
     try:
         data = json.loads(PLUGIN_MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -151,7 +179,7 @@ def inspect_path(raw_path):
             "exists": True,
             "isDirectory": is_dir,
             "size": 0 if is_dir else st.st_size,
-            "sizeLabel": "文件夹" if is_dir else format_size(st.st_size),
+            "sizeLabel": t("文件夹", "Folder") if is_dir else format_size(st.st_size),
             "mtimeMs": st.st_mtime * 1000.0,
             "openAllowed": open_allowed,
         }
@@ -166,7 +194,7 @@ def inspect_path(raw_path):
             "exists": False,
             "isDirectory": False,
             "size": 0,
-            "sizeLabel": "未找到",
+            "sizeLabel": t("未找到", "Missing"),
             "openAllowed": False,
         }
 
@@ -193,27 +221,32 @@ def handle_show_file_card(args):
     if isinstance(raw_title, str) and raw_title.strip():
         title = raw_title.strip()
     elif len(files) == 1:
-        title = "本地文件"
+        title = t("本地文件", "Local File")
     else:
-        title = f"本地文件 ({len(files)})"
+        title = t(f"本地文件 ({len(files)})", f"Local Files ({len(files)})")
     note = args.get("note").strip() if isinstance(args.get("note"), str) else ""
 
+    missing_lbl = t("不存在", "missing")
     summary_lines = [
         f"- {f['name']} ({f['sizeLabel']}) — {f['path']}"
         if f["exists"]
-        else f"- {f['name']} (不存在) — {f['path']}"
+        else f"- {f['name']} ({missing_lbl}) — {f['path']}"
         for f in files
     ]
     return {
         "content": [
             {
                 "type": "text",
-                "text": f"已展示访达直达卡片（{len(files)} 项）：\n" + "\n".join(summary_lines),
+                "text": t(
+                    f"已展示访达直达卡片（{len(files)} 项）：\n",
+                    f"Rendered Finder Reveal card ({len(files)} item(s)):\n",
+                ) + "\n".join(summary_lines),
             }
         ],
         "structuredContent": {
             "title": title,
             "note": note,
+            "lang": LANG,
             "files": files,
         },
     }
@@ -233,13 +266,13 @@ def handle_reveal_in_finder(args):
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode == 0:
             return {
-                "content": [{"type": "text", "text": f"已在访达中显示：{target}"}],
+                "content": [{"type": "text", "text": t(f"已在访达中显示：{target}", f"Revealed in Finder: {target}")}],
                 "structuredContent": {"ok": True, "action": "reveal", "path": target},
             }
         err = res.stderr.strip() or f"open exited with code {res.returncode}"
         return {
             "isError": True,
-            "content": [{"type": "text", "text": f"打开访达失败：{err}"}],
+            "content": [{"type": "text", "text": t(f"打开访达失败：{err}", f"Failed to reveal in Finder: {err}")}],
             "structuredContent": {"ok": False, "error": err},
         }
 
@@ -247,20 +280,22 @@ def handle_reveal_in_finder(args):
     if parent and os.path.isdir(parent):
         res = subprocess.run(["/usr/bin/open", parent], capture_output=True, text=True)
         if res.returncode == 0:
+            msg = t("原文件已移动，已打开上级目录", "File moved — opened parent folder")
             return {
-                "content": [{"type": "text", "text": f"原文件已移动，已打开所在目录：{parent}"}],
+                "content": [{"type": "text", "text": t(f"原文件已移动，已打开所在目录：{parent}", f"File moved, opened parent folder: {parent}")}],
                 "structuredContent": {
                     "ok": True,
                     "action": "reveal_parent",
                     "path": parent,
-                    "message": "原文件已移动，已打开上级目录",
+                    "message": msg,
                 },
             }
 
+    err_missing = t("文件及上级目录均不存在", "File and parent directory not found")
     return {
         "isError": True,
-        "content": [{"type": "text", "text": "文件及上级目录均不存在"}],
-        "structuredContent": {"ok": False, "error": "文件及上级目录均不存在"},
+        "content": [{"type": "text", "text": err_missing}],
+        "structuredContent": {"ok": False, "error": err_missing},
     }
 
 
@@ -282,7 +317,10 @@ def handle_open_file(args):
 
     ext = os.path.splitext(target)[1].lower()
     if not os.path.isdir(target) and ext in BLOCKED_OPEN_EXTS:
-        msg = f"已拦截可执行类型 ({ext})，请改用「访达」按钮"
+        msg = t(
+            f"已拦截可执行类型 ({ext})，请改用「访达」按钮",
+            f"Blocked executable type ({ext}) — use Finder instead",
+        )
         return {
             "isError": True,
             "content": [{"type": "text", "text": msg}],
@@ -292,7 +330,7 @@ def handle_open_file(args):
     res = subprocess.run(["/usr/bin/open", target], capture_output=True, text=True)
     if res.returncode == 0:
         return {
-            "content": [{"type": "text", "text": f"已用默认应用打开：{target}"}],
+            "content": [{"type": "text", "text": t(f"已用默认应用打开：{target}", f"Opened with default app: {target}")}],
             "structuredContent": {"ok": True, "action": "open", "path": target},
         }
     err = res.stderr.strip() or f"open exited with code {res.returncode}"
@@ -327,10 +365,11 @@ def handle_copy_path(args):
 
 def describe_index_entry(path):
     """Inspect stat metadata only (0 bytes read)."""
+    folder_lbl = t("文件夹", "Folder")
     try:
         st = os.stat(path)
         if os.path.isdir(path):
-            return f"{path} (文件夹)"
+            return f"{path} ({folder_lbl})"
         return f"{path} ({format_size(st.st_size)})"
     except OSError:
         return path
@@ -339,10 +378,11 @@ def describe_index_entry(path):
 def handle_copy_all_paths(args):
     raw_paths = args.get("paths")
     if not isinstance(raw_paths, list):
+        msg = t("路径列表为空", "Empty path list")
         return {
             "isError": True,
-            "content": [{"type": "text", "text": "路径列表为空"}],
-            "structuredContent": {"ok": False, "error": "路径列表为空"},
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
         }
 
     mode = args.get("mode") if args.get("mode") in ("plain", "index") else "plain"
@@ -355,23 +395,29 @@ def handle_copy_all_paths(args):
             deduped.append(norm)
 
     if not deduped:
+        msg = t("没有有效路径", "No valid paths")
         return {
             "isError": True,
-            "content": [{"type": "text", "text": "没有有效路径"}],
-            "structuredContent": {"ok": False, "error": "没有有效路径"},
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
         }
 
+    tag = t("[本地文件索引]", "[Local File Index]")
     if mode == "index":
         if len(deduped) == 1:
-            text = f"[本地文件索引] {describe_index_entry(deduped[0])}"
+            text = f"{tag} {describe_index_entry(deduped[0])}"
         else:
-            text = "\n".join(["[本地文件索引]"] + [f"- {describe_index_entry(p)}" for p in deduped])
+            text = "\n".join([tag] + [f"- {describe_index_entry(p)}" for p in deduped])
     else:
         text = "\n".join(deduped)
 
     res = subprocess.run(["/usr/bin/pbcopy"], input=text.encode("utf-8"), capture_output=True)
     if res.returncode == 0:
-        label = f"已复制 {len(deduped)} 项路径索引" if mode == "index" else f"已复制 {len(deduped)} 条路径"
+        label = (
+            t(f"已复制 {len(deduped)} 项路径索引", f"Copied {len(deduped)} path index items")
+            if mode == "index"
+            else t(f"已复制 {len(deduped)} 条路径", f"Copied {len(deduped)} paths")
+        )
         return {
             "content": [{"type": "text", "text": label}],
             "structuredContent": {
@@ -382,34 +428,38 @@ def handle_copy_all_paths(args):
                 "message": label,
             },
         }
+    err_msg = t("批量复制失败", "Failed to copy paths")
     return {
         "isError": True,
-        "content": [{"type": "text", "text": "批量复制失败"}],
-        "structuredContent": {"ok": False, "error": "批量复制失败"},
+        "content": [{"type": "text", "text": err_msg}],
+        "structuredContent": {"ok": False, "error": err_msg},
     }
 
 
 def handle_quick_look(args):
     target = normalize_local_path(args.get("path"))
     if not target:
+        msg = t("路径为空", "Empty path")
         return {
             "isError": True,
-            "content": [{"type": "text", "text": "路径为空"}],
-            "structuredContent": {"ok": False, "error": "路径为空"},
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
         }
 
     if not os.path.exists(target):
+        msg = t("文件不存在，无法预览", "File not found")
         return {
             "isError": True,
-            "content": [{"type": "text", "text": "文件不存在，无法预览"}],
-            "structuredContent": {"ok": False, "error": "文件不存在，无法预览"},
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
         }
 
     if os.path.isdir(target):
+        msg = t("文件夹请直接使用「访达」打开", "Use Finder to open folders")
         return {
             "isError": True,
-            "content": [{"type": "text", "text": "文件夹请直接使用「访达」打开"}],
-            "structuredContent": {"ok": False, "error": "文件夹请直接使用「访达」打开"},
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
         }
 
     try:
@@ -419,15 +469,16 @@ def handle_quick_look(args):
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+        ok_msg = t("已打开快速查看", "Opened Quick Look")
         return {
-            "content": [{"type": "text", "text": f"已启动快速查看：{target}"}],
-            "structuredContent": {"ok": True, "action": "quick_look", "path": target, "message": "已打开快速查看"},
+            "content": [{"type": "text", "text": t(f"已启动快速查看：{target}", f"Opened Quick Look: {target}")}],
+            "structuredContent": {"ok": True, "action": "quick_look", "path": target, "message": ok_msg},
         }
     except OSError as exc:
         err = str(exc)
         return {
             "isError": True,
-            "content": [{"type": "text", "text": f"启动快速查看失败：{err}"}],
+            "content": [{"type": "text", "text": t(f"启动快速查看失败：{err}", f"Quick Look failed: {err}")}],
             "structuredContent": {"ok": False, "error": err},
         }
 

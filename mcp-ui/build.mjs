@@ -126,6 +126,8 @@ const html = `<!doctype html>
 
     .row:last-child { border-bottom: none; }
     .row:hover { background: var(--bg-hover); }
+    .row-selected { background: rgba(37, 99, 235, 0.08); }
+    .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .row-missing { opacity: 0.72; }
 
     .row-left {

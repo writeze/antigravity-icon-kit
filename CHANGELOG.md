@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.0] - 2026-12-16
+
+### Added
+- **Account-aware Finder routing (`--profile <name>`)**: `agy-icon install-quick-action --profile work` and `agy-icon send-path --profile work` target the exact running Antigravity profile process (or `main` for the primary account) by matching isolated runtime / `--user-data-dir` arguments, bringing that specific account window to front and pasting without uploading bytes (auto-launches the profile launcher if idle).
+- **Live local Icon Studio (`agy-icon studio`)**: generates and opens a self-contained local preview (`src/studio.html`) using the real extracted `Antigravity.app` glyph at 32 / 64 / 128 px against both Light and Dark macOS Docks, displays existing launchers side-by-side, checks 32 px badge legibility, copies exact CLI commands, and exports 1024×1024 PNGs.
+- **Independently verifiable resilience (`agy-icon verify [--json]`)**: checks `codesign --verify`, launcher & target `Icon\r` presence, host/runtime `CFBundleShortVersionString` parity, and `MGYProfile` Info.plist matching across managed launchers, with machine-readable JSON output.
+- **Bilingual (English / Chinese) auto-localization & keyboard shortcuts**:
+  - `mcp/finder-reveal-server.py` and `mcp-ui/src/main.js` automatically adapt to English or Chinese based on macOS / host locale instead of hardcoding Chinese strings.
+  - Finder Reveal MCP cards now support `↑`/`↓` row selection, `Space` for Quick Look preview, `Enter` to reveal in Finder, and `⌘C` to copy the selected path.
+  - `bin/agy-path-index` and `install-quick-action` auto-detect system language (`--lang auto|en|zh`), formatting `[Local File Index]` in English and `[本地文件索引]` in Chinese.
+- Expanded smoke tests (`tests/test-smoke.sh`) to 18 end-to-end checks verifying profile-aware Finder routing, bilingual MCP cards, `agy-icon verify --json`, and `agy-icon studio --no-open`.
+
 ## [0.6.2] - 2026-12-16
 
 ### Changed
