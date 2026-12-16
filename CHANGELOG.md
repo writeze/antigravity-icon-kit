@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.3] - 2026-12-16
+
+### Fixed
+- **Finder Reveal card hit zones & scroll stability (`mcp-ui/src/main.js`, `mcp-ui/build.mjs`, `mcp/card.html`)**:
+  - Eliminated full DOM rebuilds (`root.innerHTML`) on row clicks, selection changes, status updates, and context menu open/close — stopping scroll jumps, flicker, and swallowed/misfired clicks in multi-file cards.
+  - Strictly isolated the left file area (`.row-left`) from the right action bar (`.actions`) and removed whole-row `draggable` interference: single-clicking a filename now only selects (never accidentally opens Finder/Quick Look); double-clicking a filename opens Quick Look preview (or Finder for folders); fast-clicking any button never leaks `dblclick` to the row.
+  - Made **预览 / Preview** the primary row button alongside **访达 / Finder**, **复制文件 / Copy File** (1-click `⌘V` file sharing), and a compact **⋯** menu button (giving filenames ~65 px more horizontal width) with a sticky card header.
+
 ## [0.7.2] - 2026-12-16
 
 ### Added

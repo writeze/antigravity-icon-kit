@@ -5,7 +5,7 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 
 const root = document.getElementById('root');
-const app = new App({ name: 'Finder Reveal', version: '0.7.2' }, {});
+const app = new App({ name: 'Finder Reveal', version: '0.7.3' }, {});
 
 const I18N = {
   zh: {
@@ -13,12 +13,13 @@ const I18N = {
     defaultTitlePlural: (n) => `本地文件 (${n})`,
     loading: '正在读取文件信息...',
     empty: '没有可显示的文件',
-    hint: '双击访达 · 空格预览 · 右键更多',
-    rowTitle: '单击选中（空格预览 / ⇧⌘C 复制文件 / ⌘C 复制路径），双击定位访达，右键打开菜单',
+    hint: '单击选中 · 双击预览 · 右键更多',
+    leftTitleFile: '单击选中（空格预览 / ⇧⌘C 复制文件 / ⌘C 复制路径），双击打开预览，右键更多操作',
+    leftTitleDir: '单击选中，双击在访达中打开，右键更多操作',
     finder: '访达',
     finderTitle: '在 macOS 访达中显示并选中 (Enter)',
     preview: '预览',
-    previewTitle: '在空余位置打开独立悬浮预览，支持拖拽分享 (Space)',
+    previewTitle: '在屏幕空余位置打开悬浮预览，含拖拽分享 (Space)',
     open: '打开',
     openTitle: '用系统默认应用打开',
     copyPath: '复制路径',
@@ -26,7 +27,8 @@ const I18N = {
     copyFile: '复制文件',
     copyFileTitle: '复制为系统文件对象，可直接 ⌘V 发微信 / 访达 (⇧⌘C)',
     copyFileAllTitle: '复制全部文件对象，可直接 ⌘V 批量粘贴分享',
-    copyAll: '复制全部',
+    moreTitle: '更多操作（复制路径 / 索引 / 打开）',
+    copyAll: '复制路径',
     copyAllTitle: '复制卡片中全部绝对路径',
     copyIndex: '复制索引',
     copyIndexTitle: '以 [本地文件索引] 格式复制路径（0 B 上传）',
@@ -44,10 +46,11 @@ const I18N = {
     busyBulkAll: '正在复制全部路径...',
     busyBulkIndex: '正在复制索引...',
     okReveal: '已在访达中定位',
-    okPreview: '已打开快速查看',
+    okPreview: '预览已打开',
+    okClosedPreview: '已关闭预览',
     okOpen: '已用默认应用打开',
     okCopy: '已复制路径',
-    okCopyFile: '已复制文件（可直接 ⌘V）',
+    okCopyFile: '已复制文件（⌘V 粘贴）',
     okBulkAll: (n) => `已复制 ${n} 条路径`,
     okBulkIndex: '已复制路径索引',
     errAction: '操作失败',
@@ -59,20 +62,22 @@ const I18N = {
     defaultTitlePlural: (n) => `Local Files (${n})`,
     loading: 'Reading file metadata...',
     empty: 'No files to display',
-    hint: 'Double-click Finder · Space preview · Right-click menu',
-    rowTitle: 'Click to select (Space: preview, ⇧⌘C: copy file, ⌘C: copy path) · Double-click Finder · Right-click for menu',
+    hint: 'Click select · Double-click preview · Right-click more',
+    leftTitleFile: 'Click to select (Space: preview, ⇧⌘C: copy file, ⌘C: copy path) · Double-click to preview · Right-click for menu',
+    leftTitleDir: 'Click to select · Double-click to open in Finder · Right-click for menu',
     finder: 'Finder',
     finderTitle: 'Reveal in macOS Finder (Enter)',
-    preview: 'Quick Look',
-    previewTitle: 'Open floating Quick Look in free screen space with drag-to-share (Space)',
+    preview: 'Preview',
+    previewTitle: 'Open floating preview in free screen space with drag-to-share (Space)',
     open: 'Open',
     openTitle: 'Open with default macOS app',
     copyPath: 'Copy Path',
     copyPathTitle: 'Copy absolute path (⌘C)',
     copyFile: 'Copy File',
-    copyFileTitle: 'Copy as macOS file object to paste directly via ⌘V (⇧⌘C)',
+    copyFileTitle: 'Copy as macOS file object to paste via ⌘V (⇧⌘C)',
     copyFileAllTitle: 'Copy all files as macOS file objects (⌘V to share)',
-    copyAll: 'Copy All',
+    moreTitle: 'More actions (Copy Path / Index / Open)',
+    copyAll: 'Copy Paths',
     copyAllTitle: 'Copy all absolute paths',
     copyIndex: 'Copy Index',
     copyIndexTitle: 'Copy as zero-upload [Local File Index]',
@@ -83,14 +88,15 @@ const I18N = {
     menuReveal: 'Reveal in Finder',
     menuOpen: 'Open with Default App',
     busyReveal: 'Opening Finder...',
-    busyPreview: 'Opening Quick Look...',
+    busyPreview: 'Opening preview...',
     busyOpen: 'Opening...',
     busyCopy: 'Copying...',
     busyCopyFile: 'Copying file...',
     busyBulkAll: 'Copying all paths...',
     busyBulkIndex: 'Copying path index...',
     okReveal: 'Revealed in Finder',
-    okPreview: 'Quick Look open',
+    okPreview: 'Preview open',
+    okClosedPreview: 'Preview closed',
     okOpen: 'Opened with default app',
     okCopy: 'Path copied',
     okCopyFile: 'File copied (⌘V to paste)',
@@ -140,67 +146,161 @@ function getBadgeText(file) {
   return 'FILE';
 }
 
-function toFileUri(absPath) {
-  return 'file://' + encodeURI(String(absPath || '')).replace(/#/g, '%23').replace(/\?/g, '%3F');
+function getFiles() {
+  return Array.isArray(currentState.files) ? currentState.files : [];
 }
 
-function guessMime(ext) {
-  const e = String(ext || '').toLowerCase();
-  const map = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    svg: 'image/svg+xml',
-    mp4: 'video/mp4',
-    mov: 'video/quicktime',
-    pdf: 'application/pdf',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    zip: 'application/zip',
-    md: 'text/markdown',
-    txt: 'text/plain',
-    json: 'application/json',
-  };
-  return map[e] || 'application/octet-stream';
+function updateSelectionInPlace(focusRow = false) {
+  const rows = root?.querySelectorAll('.row[data-idx]') || [];
+  rows.forEach((rowEl) => {
+    const idx = Number(rowEl.getAttribute('data-idx'));
+    rowEl.classList.toggle('row-selected', idx === selectedIdx);
+  });
+  if (focusRow) {
+    root?.querySelector(`.row[data-idx="${selectedIdx}"] .row-left`)?.focus({ preventScroll: true });
+  }
 }
 
-function closeContextMenu(shouldRender = true) {
+function updatePreviewButtonsInPlace() {
+  const files = getFiles();
+  root?.querySelectorAll('button[data-action="quick_look"]').forEach((btn) => {
+    const idx = Number(btn.getAttribute('data-idx'));
+    const file = files[idx];
+    const isOpen = Boolean(activeQlPath && file && activeQlPath === file.path);
+    btn.classList.toggle('btn-active', isOpen);
+    btn.classList.toggle('btn-primary', !isOpen);
+  });
+}
+
+function updateRowStatusInPlace(filePath) {
+  const files = getFiles();
+  const idx = files.findIndex((f) => f.path === filePath);
+  if (idx < 0) return;
+  const slot = root?.querySelector(`.row[data-idx="${idx}"] .status-slot`);
+  if (!slot) return;
+  const status = rowStatus.get(filePath);
+  if (!status) {
+    slot.innerHTML = '';
+    return;
+  }
+  slot.innerHTML = `<span class="status status-${escapeHtml(status.tone)}">${escapeHtml(status.text)}</span>`;
+}
+
+function updateHeaderStatusInPlace() {
+  const slot = root?.querySelector('.header-status-slot');
+  if (!slot) return;
+  if (!headerStatus) {
+    slot.innerHTML = '';
+    return;
+  }
+  slot.innerHTML = `<span class="status status-${escapeHtml(headerStatus.tone)}">${escapeHtml(headerStatus.text)}</span>`;
+}
+
+function renderContextMenuLayer() {
+  const layer = root?.querySelector('#ctx-layer');
+  if (!layer) return;
+  if (!contextMenu) {
+    layer.innerHTML = '';
+    return;
+  }
+  const files = getFiles();
+  const file = files[contextMenu.idx];
+  if (!file) {
+    contextMenu = null;
+    layer.innerHTML = '';
+    return;
+  }
+  const L = tr();
+
+  const items = [];
+  if (file.exists) {
+    items.push({ action: 'copy_file', label: L.menuCopyFile, kbd: '⇧⌘C' });
+  }
+  items.push({ action: 'copy_path', label: L.menuCopyPath, kbd: '⌘C' });
+  items.push({ action: 'copy_index_single', label: L.menuCopyIndex, kbd: '' });
+  items.push({ sep: true });
+  if (file.exists && !file.isDirectory) {
+    items.push({ action: 'quick_look', label: L.menuQuickLook, kbd: 'Space' });
+  }
+  items.push({ action: 'reveal_in_finder', label: L.menuReveal, kbd: '↵' });
+  if (file.exists && file.openAllowed && !file.isDirectory) {
+    items.push({ action: 'open_file', label: L.menuOpen, kbd: '' });
+  }
+
+  const menuW = 220;
+  const estH = items.reduce((acc, it) => acc + (it.sep ? 9 : 28), 10);
+  const vw = window.innerWidth || 640;
+  const vh = window.innerHeight || 220;
+  const left = Math.max(6, Math.min(contextMenu.x, vw - menuW - 8));
+  const top = Math.max(6, Math.min(contextMenu.y, Math.max(6, vh - estH - 8)));
+
+  const itemsHtml = items
+    .map((it) => {
+      if (it.sep) return '<div class="ctx-sep"></div>';
+      return `
+        <button type="button" class="ctx-item" data-ctx-action="${escapeHtml(it.action)}">
+          <span class="ctx-label">${escapeHtml(it.label)}</span>
+          ${it.kbd ? `<span class="ctx-kbd">${escapeHtml(it.kbd)}</span>` : ''}
+        </button>
+      `;
+    })
+    .join('');
+
+  layer.innerHTML = `
+    <div class="ctx-menu" style="left:${left}px;top:${top}px;" role="menu">
+      ${itemsHtml}
+    </div>
+  `;
+
+  layer.querySelectorAll('button[data-ctx-action]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const action = btn.getAttribute('data-ctx-action');
+      const idx = contextMenu ? contextMenu.idx : selectedIdx;
+      closeContextMenu();
+      const target = getFiles()[idx];
+      if (target && action) {
+        runAction(action, target);
+      }
+    });
+  });
+}
+
+function closeContextMenu() {
   if (!contextMenu) return;
   contextMenu = null;
-  if (shouldRender) render();
+  renderContextMenuLayer();
 }
 
-function setRowStatus(filePath, text, tone = 'ok', autoClearMs = 2600) {
+function setRowStatus(filePath, text, tone = 'ok', autoClearMs = 2400) {
   if (statusTimers.has(filePath)) {
     clearTimeout(statusTimers.get(filePath));
     statusTimers.delete(filePath);
   }
   rowStatus.set(filePath, { text, tone });
-  render();
+  updateRowStatusInPlace(filePath);
   if (autoClearMs > 0) {
     const timer = setTimeout(() => {
       rowStatus.delete(filePath);
       statusTimers.delete(filePath);
-      render();
+      updateRowStatusInPlace(filePath);
     }, autoClearMs);
     statusTimers.set(filePath, timer);
   }
 }
 
-function setHeaderStatus(text, tone = 'ok', autoClearMs = 2600) {
+function setHeaderStatus(text, tone = 'ok', autoClearMs = 2400) {
   if (headerStatusTimer) {
     clearTimeout(headerStatusTimer);
     headerStatusTimer = null;
   }
   headerStatus = { text, tone };
-  render();
+  updateHeaderStatusInPlace();
   if (autoClearMs > 0) {
     headerStatusTimer = setTimeout(() => {
       headerStatus = null;
       headerStatusTimer = null;
-      render();
+      updateHeaderStatusInPlace();
     }, autoClearMs);
   }
 }
@@ -273,10 +373,10 @@ async function closeQuickLook() {
   if (!activeQlPath) return;
   const prevPath = activeQlPath;
   activeQlPath = null;
-  render();
+  updatePreviewButtonsInPlace();
   try {
     await app.callServerTool({ name: 'close_quick_look', arguments: {} });
-    setRowStatus(prevPath, activeLang === 'zh' ? '已关闭快速查看' : 'Closed Quick Look', 'info', 1600);
+    setRowStatus(prevPath, tr().okClosedPreview, 'info', 1600);
   } catch {
     // ignore
   }
@@ -317,7 +417,7 @@ async function runAction(action, file, extraArgs = {}) {
         payload.error ||
         res?.content?.find((c) => c.type === 'text')?.text ||
         L.errAction;
-      setRowStatus(filePath, msg, 'error', 4000);
+      setRowStatus(filePath, msg, 'error', 3800);
       return;
     }
 
@@ -325,7 +425,8 @@ async function runAction(action, file, extraArgs = {}) {
       setRowStatus(filePath, payload.message || L.okReveal, 'ok');
     } else if (action === 'quick_look') {
       activeQlPath = payload.open ? filePath : null;
-      setRowStatus(filePath, payload.message || L.okPreview, payload.open ? 'ok' : 'info', 1800);
+      updatePreviewButtonsInPlace();
+      setRowStatus(filePath, payload.message || (payload.open ? L.okPreview : L.okClosedPreview), payload.open ? 'ok' : 'info', 1800);
     } else if (action === 'open_file') {
       setRowStatus(filePath, L.okOpen, 'ok');
     } else if (action === 'copy_file') {
@@ -346,58 +447,11 @@ async function runAction(action, file, extraArgs = {}) {
       }
     }
     const msg = err instanceof Error ? err.message : L.errCall;
-    setRowStatus(filePath, msg, 'error', 4000);
+    setRowStatus(filePath, msg, 'error', 3800);
   }
 }
 
-function renderContextMenu(files) {
-  if (!contextMenu) return '';
-  const file = files[contextMenu.idx];
-  if (!file) return '';
-  const L = tr();
-
-  const items = [];
-  if (file.exists) {
-    items.push({ action: 'copy_file', label: L.menuCopyFile, kbd: '⇧⌘C' });
-  }
-  items.push({ action: 'copy_path', label: L.menuCopyPath, kbd: '⌘C' });
-  items.push({ action: 'copy_index_single', label: L.menuCopyIndex, kbd: '' });
-  items.push({ sep: true });
-  if (file.exists && !file.isDirectory) {
-    items.push({ action: 'quick_look', label: L.menuQuickLook, kbd: 'Space' });
-  }
-  items.push({ action: 'reveal_in_finder', label: L.menuReveal, kbd: '↵' });
-  if (file.exists && file.openAllowed && !file.isDirectory) {
-    items.push({ action: 'open_file', label: L.menuOpen, kbd: '' });
-  }
-
-  const menuW = 224;
-  const estH = items.reduce((acc, it) => acc + (it.sep ? 9 : 28), 10);
-  const vw = window.innerWidth || 640;
-  const vh = window.innerHeight || 220;
-  const left = Math.max(6, Math.min(contextMenu.x, vw - menuW - 8));
-  const top = Math.max(6, Math.min(contextMenu.y, Math.max(6, vh - estH - 8)));
-
-  const itemsHtml = items
-    .map((it) => {
-      if (it.sep) return '<div class="ctx-sep"></div>';
-      return `
-        <button type="button" class="ctx-item" data-ctx-action="${escapeHtml(it.action)}">
-          <span class="ctx-label">${escapeHtml(it.label)}</span>
-          ${it.kbd ? `<span class="ctx-kbd">${escapeHtml(it.kbd)}</span>` : ''}
-        </button>
-      `;
-    })
-    .join('');
-
-  return `
-    <div class="ctx-menu" style="left:${left}px;top:${top}px;" role="menu">
-      ${itemsHtml}
-    </div>
-  `;
-}
-
-function render() {
+function renderCard() {
   if (!root) return;
   const L = tr();
 
@@ -411,11 +465,12 @@ function render() {
           <span class="hint">${escapeHtml(L.loading)}</span>
         </div>
       </div>
+      <div id="ctx-layer"></div>
     `;
     return;
   }
 
-  const files = Array.isArray(currentState.files) ? currentState.files : [];
+  const files = getFiles();
   if (files.length === 0) {
     root.innerHTML = `
       <div class="card">
@@ -424,6 +479,7 @@ function render() {
           <span class="hint">${escapeHtml(L.empty)}</span>
         </div>
       </div>
+      <div id="ctx-layer"></div>
     `;
     return;
   }
@@ -445,43 +501,37 @@ function render() {
       if (file.shortDir) metaParts.push(file.shortDir);
       const metaText = metaParts.join(' · ');
 
+      const isFile = file.exists && !file.isDirectory;
       const isQlOpen = activeQlPath && activeQlPath === file.path;
-      const previewBtnHtml =
-        file.exists && !file.isDirectory
-          ? `<button type="button" class="btn ${isQlOpen ? 'btn-active' : 'btn-secondary'}" data-action="quick_look" data-idx="${idx}" title="${escapeHtml(L.previewTitle)}">${escapeHtml(L.preview)}</button>`
-          : '';
+      const selCls = idx === selectedIdx ? 'row-selected' : '';
+      const leftTitle = isFile ? L.leftTitleFile : L.leftTitleDir;
 
-      const openBtnHtml =
-        file.exists && file.openAllowed && !file.isDirectory
-          ? `<button type="button" class="btn btn-secondary" data-action="open_file" data-idx="${idx}" title="${escapeHtml(L.openTitle)}">${escapeHtml(L.open)}</button>`
-          : '';
-
-      const selCls = idx === selectedIdx && files.length > 0 ? 'row-selected' : '';
-      const draggableAttr = file.exists ? 'draggable="true"' : '';
+      const actionsHtml = isFile
+        ? `
+          <button type="button" class="btn ${isQlOpen ? 'btn-active' : 'btn-primary'}" data-action="quick_look" data-idx="${idx}" title="${escapeHtml(L.previewTitle)}">${escapeHtml(L.preview)}</button>
+          <button type="button" class="btn btn-secondary" data-action="reveal_in_finder" data-idx="${idx}" title="${escapeHtml(L.finderTitle)}">${escapeHtml(L.finder)}</button>
+          <button type="button" class="btn btn-ghost" data-action="copy_file" data-idx="${idx}" title="${escapeHtml(L.copyFileTitle)}">${escapeHtml(L.copyFile)}</button>
+          <button type="button" class="btn btn-icon btn-ghost" data-more="${idx}" title="${escapeHtml(L.moreTitle)}" aria-label="${escapeHtml(L.moreTitle)}">⋯</button>
+        `
+        : `
+          <button type="button" class="btn btn-primary" data-action="reveal_in_finder" data-idx="${idx}" title="${escapeHtml(L.finderTitle)}">${escapeHtml(L.finder)}</button>
+          <button type="button" class="btn btn-ghost" data-action="copy_path" data-idx="${idx}" title="${escapeHtml(L.copyPathTitle)}">${escapeHtml(L.copyPath)}</button>
+          <button type="button" class="btn btn-icon btn-ghost" data-more="${idx}" title="${escapeHtml(L.moreTitle)}" aria-label="${escapeHtml(L.moreTitle)}">⋯</button>
+        `;
 
       return `
-        <div class="row ${file.exists ? '' : 'row-missing'} ${selCls}" data-idx="${idx}" tabindex="0" ${draggableAttr} title="${escapeHtml(L.rowTitle)}">
-          <div class="row-left">
+        <div class="row ${file.exists ? '' : 'row-missing'} ${selCls}" data-idx="${idx}">
+          <div class="row-left" data-idx="${idx}" tabindex="0" title="${escapeHtml(leftTitle)}">
             <div class="badge badge-${escapeHtml(file.kind || 'file')}">${escapeHtml(badge)}</div>
             <div class="info">
               <div class="name-line">
                 <span class="filename" title="${escapeHtml(file.path)}">${escapeHtml(file.name)}</span>
-                ${statusHtml}
+                <span class="status-slot">${statusHtml}</span>
               </div>
               <div class="meta" title="${escapeHtml(file.path)}">${escapeHtml(metaText)}</div>
             </div>
           </div>
-          <div class="actions">
-            <button type="button" class="btn btn-primary" data-action="reveal_in_finder" data-idx="${idx}" title="${escapeHtml(L.finderTitle)}">
-              <svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3.05a1.5 1.5 0 0 1 1.15.54l.85 1.02c.19.23.47.36.77.36h3.18A1.5 1.5 0 0 1 14 6.42v5.08A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
-              </svg>
-              <span>${escapeHtml(L.finder)}</span>
-            </button>
-            ${previewBtnHtml}
-            ${openBtnHtml}
-            <button type="button" class="btn btn-ghost" data-action="copy_path" data-idx="${idx}" title="${escapeHtml(L.copyPathTitle)}">${escapeHtml(L.copyPath)}</button>
-          </div>
+          <div class="actions">${actionsHtml}</div>
         </div>
       `;
     })
@@ -500,7 +550,7 @@ function render() {
     files.length > 1
       ? `
         <div class="header-actions">
-          ${headerStatusHtml}
+          <span class="header-status-slot">${headerStatusHtml}</span>
           ${copyFileHeaderBtn}
           <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="plain" title="${escapeHtml(L.copyAllTitle)}">${escapeHtml(L.copyAll)}</button>
           <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="index" title="${escapeHtml(L.copyIndexTitle)}">${escapeHtml(L.copyIndex)}</button>
@@ -508,7 +558,7 @@ function render() {
       `
       : `
         <div class="header-actions">
-          ${headerStatusHtml}
+          <span class="header-status-slot">${headerStatusHtml}</span>
           ${copyFileHeaderBtn}
           <span class="hint">${escapeHtml(L.hint)}</span>
         </div>
@@ -525,111 +575,113 @@ function render() {
       </div>
       <div class="list">${rowsHtml}</div>
     </div>
-    ${renderContextMenu(files)}
+    <div id="ctx-layer"></div>
   `;
 
+  // Header actions
   root.querySelectorAll('button[data-bulk-file]').forEach((btn) => {
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
-      closeContextMenu(false);
-      runBulkCopyFiles(files);
+      closeContextMenu();
+      runBulkCopyFiles(getFiles());
     });
   });
 
   root.querySelectorAll('button[data-bulk-copy]').forEach((btn) => {
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
-      closeContextMenu(false);
+      closeContextMenu();
       const mode = btn.getAttribute('data-bulk-copy') || 'plain';
-      runBulkCopy(mode, files);
+      runBulkCopy(mode, getFiles());
     });
+  });
+
+  // Isolate .actions container so clicks/double-clicks on buttons NEVER leak to row selection or row double-click
+  root.querySelectorAll('.actions').forEach((actEl) => {
+    actEl.addEventListener('click', (event) => event.stopPropagation());
+    actEl.addEventListener('dblclick', (event) => event.stopPropagation());
   });
 
   root.querySelectorAll('button[data-action]').forEach((btn) => {
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
-      closeContextMenu(false);
+      closeContextMenu();
       const idx = Number(btn.getAttribute('data-idx'));
       selectedIdx = idx;
+      updateSelectionInPlace(false);
       const action = btn.getAttribute('data-action');
-      const file = files[idx];
+      const file = getFiles()[idx];
       if (file && action) {
         runAction(action, file);
       }
     });
   });
 
-  root.querySelectorAll('button[data-ctx-action]').forEach((btn) => {
+  root.querySelectorAll('button[data-more]').forEach((btn) => {
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
-      const action = btn.getAttribute('data-ctx-action');
-      const idx = contextMenu ? contextMenu.idx : selectedIdx;
-      closeContextMenu(false);
-      const file = files[idx];
-      if (file && action) {
-        runAction(action, file);
+      const idx = Number(btn.getAttribute('data-more'));
+      selectedIdx = idx;
+      updateSelectionInPlace(false);
+      if (contextMenu && contextMenu.idx === idx) {
+        closeContextMenu();
+        return;
       }
+      const rect = btn.getBoundingClientRect();
+      contextMenu = { idx, x: rect.right - 220, y: rect.bottom + 4 };
+      renderContextMenuLayer();
     });
   });
 
-  root.querySelectorAll('.row[data-idx]').forEach((rowEl) => {
-    rowEl.addEventListener('click', () => {
-      closeContextMenu(false);
-      const idx = Number(rowEl.getAttribute('data-idx'));
-      if (selectedIdx !== idx) {
-        selectedIdx = idx;
-        render();
-      } else {
-        render();
-      }
-      root.querySelector(`.row[data-idx="${selectedIdx}"]`)?.focus({ preventScroll: true });
-    });
-    rowEl.addEventListener('dblclick', () => {
-      closeContextMenu(false);
-      const idx = Number(rowEl.getAttribute('data-idx'));
+  // Left info area: single-click selects ONLY (no popup, no DOM rebuild); double-click previews file (or opens folder in Finder).
+  root.querySelectorAll('.row-left[data-idx]').forEach((leftEl) => {
+    leftEl.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeContextMenu();
+      const idx = Number(leftEl.getAttribute('data-idx'));
       selectedIdx = idx;
-      const file = files[idx];
-      if (file) {
+      updateSelectionInPlace(true);
+    });
+    leftEl.addEventListener('dblclick', (event) => {
+      event.stopPropagation();
+      closeContextMenu();
+      const idx = Number(leftEl.getAttribute('data-idx'));
+      selectedIdx = idx;
+      updateSelectionInPlace(false);
+      const file = getFiles()[idx];
+      if (!file) return;
+      if (file.exists && !file.isDirectory) {
+        runAction('quick_look', file, { toggle: false });
+      } else {
         runAction('reveal_in_finder', file);
       }
     });
+  });
+
+  // Right-click anywhere on row opens context menu without rebuilding the card
+  root.querySelectorAll('.row[data-idx]').forEach((rowEl) => {
     rowEl.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       event.stopPropagation();
       const idx = Number(rowEl.getAttribute('data-idx'));
       selectedIdx = idx;
+      updateSelectionInPlace(false);
       contextMenu = { idx, x: event.clientX, y: event.clientY };
-      render();
-    });
-    rowEl.addEventListener('dragstart', (event) => {
-      const idx = Number(rowEl.getAttribute('data-idx'));
-      const file = files[idx];
-      if (!file || !file.exists || !event.dataTransfer) {
-        event.preventDefault();
-        return;
-      }
-      const uri = toFileUri(file.path);
-      const mime = guessMime(file.ext);
-      event.dataTransfer.effectAllowed = 'copy';
-      event.dataTransfer.setData('text/uri-list', uri);
-      event.dataTransfer.setData('text/plain', file.path);
-      try {
-        event.dataTransfer.setData('DownloadURL', `${mime}:${file.name}:${uri}`);
-      } catch {
-        // ignore if unsupported
-      }
+      renderContextMenuLayer();
     });
   });
+
+  renderContextMenuLayer();
 }
 
 document.addEventListener('click', (event) => {
   if (!contextMenu) return;
-  if (event.target?.closest?.('.ctx-menu')) return;
-  closeContextMenu(true);
+  if (event.target?.closest?.('.ctx-menu') || event.target?.closest?.('button[data-more]')) return;
+  closeContextMenu();
 });
 
 document.addEventListener('keydown', (event) => {
-  const files = Array.isArray(currentState.files) ? currentState.files : [];
+  const files = getFiles();
   if (files.length === 0) return;
   const activeFile = files[selectedIdx] || files[0];
   if (!activeFile) return;
@@ -637,7 +689,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (contextMenu) {
       event.preventDefault();
-      closeContextMenu(true);
+      closeContextMenu();
       return;
     }
     if (activeQlPath) {
@@ -649,43 +701,44 @@ document.addEventListener('keydown', (event) => {
 
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     selectedIdx = (selectedIdx + 1) % files.length;
-    render();
+    updateSelectionInPlace(true);
     const nextFile = files[selectedIdx];
     if (activeQlPath && nextFile?.exists && !nextFile.isDirectory) {
       runAction('quick_look', nextFile, { toggle: false });
     }
   } else if (event.key === 'ArrowUp') {
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     selectedIdx = (selectedIdx - 1 + files.length) % files.length;
-    render();
+    updateSelectionInPlace(true);
     const prevFile = files[selectedIdx];
     if (activeQlPath && prevFile?.exists && !prevFile.isDirectory) {
       runAction('quick_look', prevFile, { toggle: false });
     }
   } else if (event.key === ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (document.activeElement?.tagName === 'BUTTON') return;
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     if (activeFile.exists && !activeFile.isDirectory) {
       runAction('quick_look', activeFile, { toggle: true });
     }
   } else if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     if (document.activeElement?.tagName === 'BUTTON') return;
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     runAction('reveal_in_finder', activeFile);
   } else if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'c') {
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     if (activeFile.exists) {
       runAction('copy_file', activeFile);
     }
   } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'c') {
     if (window.getSelection?.()?.toString()) return;
     event.preventDefault();
-    closeContextMenu(false);
+    closeContextMenu();
     runAction('copy_path', activeFile);
   }
 });
@@ -709,7 +762,7 @@ app.ontoolinput = ({ arguments: args }) => {
     note: args?.note || '',
     files: [],
   };
-  render();
+  renderCard();
 };
 
 app.ontoolresult = (result) => {
@@ -733,15 +786,15 @@ app.ontoolresult = (result) => {
       files: [],
     };
   }
-  render();
+  renderCard();
 };
 
 app.onhostcontextchanged = (ctx) => {
   applyTheme(ctx);
-  render();
+  renderCard();
 };
 
-render();
+renderCard();
 
 await app.connect();
 applyTheme(app.getHostContext());

@@ -60,15 +60,19 @@ const html = `<!doctype html>
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      overflow: hidden;
+      overflow: clip;
     }
 
     .header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg-card);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 9px 12px;
+      gap: 10px;
+      padding: 8px 12px;
       border-bottom: 1px solid var(--border);
     }
 
@@ -115,11 +119,10 @@ const html = `<!doctype html>
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 10px 12px;
+      gap: 10px;
+      padding: 6px 10px 6px 8px;
       background: var(--bg-row);
       border-bottom: 1px solid var(--border);
-      cursor: pointer;
       user-select: none;
       transition: background 120ms ease;
     }
@@ -127,7 +130,6 @@ const html = `<!doctype html>
     .row:last-child { border-bottom: none; }
     .row:hover { background: var(--bg-hover); }
     .row-selected { background: rgba(37, 99, 235, 0.08); }
-    .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .row-missing { opacity: 0.72; }
 
     .row-left {
@@ -136,6 +138,14 @@ const html = `<!doctype html>
       gap: 10px;
       min-width: 0;
       flex: 1;
+      padding: 4px 6px 4px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .row-left:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
     }
 
     .badge {
@@ -205,7 +215,7 @@ const html = `<!doctype html>
     .actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
 
@@ -213,15 +223,16 @@ const html = `<!doctype html>
       appearance: none;
       border: 1px solid var(--border);
       border-radius: 7px;
-      height: 28px;
-      padding: 0 10px;
+      height: 27px;
+      padding: 0 9px;
       font-family: inherit;
       font-size: 12px;
       font-weight: 500;
       line-height: 1;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
+      gap: 4px;
       cursor: pointer;
       white-space: nowrap;
       transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease;
@@ -236,6 +247,7 @@ const html = `<!doctype html>
     .btn-ghost { background: transparent; color: var(--text-sub); }
     .btn-ghost:hover { color: var(--text-main); background: var(--bg-hover); }
     .btn-xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 6px; }
+    .btn-icon { width: 27px; padding: 0; font-size: 14px; letter-spacing: 0; }
 
     .ico { width: 13px; height: 13px; flex-shrink: 0; }
 
