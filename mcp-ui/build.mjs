@@ -138,17 +138,6 @@ const html = `<!doctype html>
       flex: 1;
     }
 
-    .thumb {
-      flex-shrink: 0;
-      width: 38px;
-      height: 30px;
-      border-radius: 7px;
-      object-fit: cover;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      display: block;
-    }
-
     .badge {
       flex-shrink: 0;
       min-width: 38px;
@@ -249,6 +238,69 @@ const html = `<!doctype html>
     .btn-xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 6px; }
 
     .ico { width: 13px; height: 13px; flex-shrink: 0; }
+
+    .ctx-menu {
+      position: fixed;
+      z-index: 999;
+      min-width: 214px;
+      max-height: calc(100vh - 12px);
+      overflow-y: auto;
+      padding: 4px;
+      border-radius: 9px;
+      background: var(--bg-row);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .ctx-item {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      height: 27px;
+      padding: 0 9px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+
+    .ctx-item:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .ctx-item:hover .ctx-kbd {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .ctx-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ctx-kbd {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      flex-shrink: 0;
+    }
+
+    .ctx-sep {
+      height: 1px;
+      margin: 3px 6px;
+      background: var(--border);
+    }
 
     @media (max-width: 520px) {
       .row { flex-direction: column; align-items: stretch; }

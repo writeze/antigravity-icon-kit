@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Zero-dependency macOS Finder Reveal MCP App server (stdio JSON-RPC 2.0)."""
 
-import base64
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 APP_URI = "ui://finder-reveal/card.html"
 DEFAULT_HTML_PATH = Path(__file__).resolve().parent / "card.html"
+QUICK_LOOK_HUD_PATH = Path(__file__).resolve().parent / "quick-look-hud.js"
 PLUGIN_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "plugin.json"
 
 
@@ -40,36 +39,31 @@ def detect_lang():
 
 
 LANG = detect_lang()
-THUMB_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".bmp", ".tiff"}
 _ACTIVE_QL = {"proc": None, "path": None}
 
 
-def make_thumbnail_data_url(resolved, ext):
-    """Generate a lightweight local JPEG thumbnail (<=88px) for image files using macOS sips."""
-    if ext not in THUMB_EXTS or not os.path.isfile(resolved):
-        return None
-    tmp_path = None
-    try:
-        fd, tmp_path = tempfile.mkstemp(prefix="agy_thumb_", suffix=".jpg")
-        os.close(fd)
-        res = subprocess.run(
-            ["/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", "88", resolved, "--out", tmp_path],
-            capture_output=True,
-            timeout=2.0,
-        )
-        if res.returncode == 0 and os.path.isfile(tmp_path):
-            raw = Path(tmp_path).read_bytes()
-            if 0 < len(raw) <= 24576:
-                return "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
-    except Exception:
-        pass
-    finally:
-        if tmp_path:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-    return None
+def copy_files_to_pasteboard(paths):
+    """Write real macOS file URL objects to NSPasteboard so Cmd+V pastes actual files into WeChat/Finder/Mail."""
+    jxa = """
+ObjC.import("AppKit");
+function run(argv) {
+  if (!argv || argv.length === 0) return "empty";
+  const pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  const arr = $.NSMutableArray.array;
+  for (let i = 0; i < argv.length; i++) {
+    arr.addObject($.NSURL.fileURLWithPath(String(argv[i])));
+  }
+  return pb.writeObjects(arr) ? "ok" : "fail";
+}
+"""
+    res = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa, "--", *paths],
+        capture_output=True,
+        text=True,
+        timeout=3.0,
+    )
+    return res.returncode == 0 and (res.stdout or "").strip() == "ok"
 
 
 def activate_pid_frontmost(pid):
@@ -262,7 +256,6 @@ def inspect_path(raw_path):
             "sizeLabel": t("文件夹", "Folder") if is_dir else format_size(st.st_size),
             "mtimeMs": st.st_mtime * 1000.0,
             "openAllowed": open_allowed,
-            "thumbDataUrl": None if is_dir else make_thumbnail_data_url(resolved, ext),
         }
     except OSError:
         return {
@@ -517,6 +510,62 @@ def handle_copy_all_paths(args):
     }
 
 
+def handle_copy_file(args):
+    raw_paths = args.get("paths")
+    if not isinstance(raw_paths, list):
+        single = args.get("path")
+        raw_paths = [single] if isinstance(single, str) else []
+
+    existing = []
+    seen = set()
+    for item in raw_paths:
+        norm = normalize_local_path(item)
+        if norm and norm not in seen and os.path.exists(norm):
+            seen.add(norm)
+            existing.append(norm)
+
+    if not existing:
+        msg = t("文件不存在，无法复制", "File not found")
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {"ok": False, "error": msg},
+        }
+
+    try:
+        ok = copy_files_to_pasteboard(existing)
+    except Exception as exc:
+        err = str(exc)
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": t(f"复制文件失败：{err}", f"Failed to copy file: {err}")}],
+            "structuredContent": {"ok": False, "error": err},
+        }
+
+    if ok:
+        if len(existing) == 1:
+            msg = t("已复制文件（可直接 ⌘V 粘贴）", "File copied (⌘V to share)")
+        else:
+            msg = t(f"已复制 {len(existing)} 个文件（可直接 ⌘V 粘贴）", f"Copied {len(existing)} files (⌘V to share)")
+        return {
+            "content": [{"type": "text", "text": msg}],
+            "structuredContent": {
+                "ok": True,
+                "action": "copy_file",
+                "count": len(existing),
+                "paths": existing,
+                "message": msg,
+            },
+        }
+
+    err_msg = t("复制文件到剪贴板失败", "Failed to copy file to clipboard")
+    return {
+        "isError": True,
+        "content": [{"type": "text", "text": err_msg}],
+        "structuredContent": {"ok": False, "error": err_msg},
+    }
+
+
 def handle_quick_look(args):
     target = normalize_local_path(args.get("path"))
     toggle = bool(args.get("toggle", True))
@@ -557,15 +606,22 @@ def handle_quick_look(args):
 
     stop_active_quick_look()
     try:
+        use_hud = QUICK_LOOK_HUD_PATH.is_file()
+        cmd = (
+            ["/usr/bin/osascript", "-l", "JavaScript", str(QUICK_LOOK_HUD_PATH), target, LANG]
+            if use_hud
+            else ["/usr/bin/qlmanage", "-p", target]
+        )
         proc = subprocess.Popen(
-            ["/usr/bin/qlmanage", "-p", target],
+            cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
         _ACTIVE_QL["proc"] = proc
         _ACTIVE_QL["path"] = target
-        activate_pid_frontmost(proc.pid)
+        if not use_hud:
+            activate_pid_frontmost(proc.pid)
         ok_msg = t("已打开快速查看", "Quick Look open")
         return {
             "content": [{"type": "text", "text": t(f"已启动快速查看：{target}", f"Opened Quick Look: {target}")}],
@@ -669,6 +725,19 @@ TOOLS = [
                 "mode": {"type": "string", "enum": ["plain", "index"]},
             },
             "required": ["paths"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+    {
+        "name": "copy_file",
+        "title": "Copy File Object",
+        "description": "Copy one or more local files as native macOS file URL objects to NSPasteboard for Cmd+V pasting into Finder, WeChat, Slack, or Mail (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            },
         },
         "_meta": {"ui": {"visibility": ["app"]}},
     },
@@ -797,6 +866,8 @@ def handle_request(msg):
                 res = handle_copy_path(tool_args)
             elif tool_name == "copy_all_paths":
                 res = handle_copy_all_paths(tool_args)
+            elif tool_name == "copy_file":
+                res = handle_copy_file(tool_args)
             elif tool_name == "quick_look":
                 res = handle_quick_look(tool_args)
             elif tool_name == "close_quick_look":

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.2] - 2026-12-16
+
+### Added
+- **Smart non-blocking macOS Quick Look HUD (`mcp/quick-look-hud.js`)**:
+  - Pressing `Space` or clicking **预览 / Quick Look** opens a native macOS floating preview window in open screen space beside Antigravity (multi-monitor aware; when full-width, stays above the bottom chat composer so it never covers the input box and never opens a right-hand Antigravity pane).
+  - Standard images render directly via native `NSImageView` (instant, zero blank/white-screen issues); videos, PDFs, audio, Markdown, and documents render via native Quartz `QLPreviewView`.
+  - Built-in **Drag to Share (`⠿ 拖拽分享文件`)** via native macOS `NSDraggingSource` (plus dragging the image body or titlebar proxy icon), **Copy File** (`NSPasteboard` file URL object), **Share** (native macOS `NSSharingServicePicker`), and **Finder** actions.
+- **Right-click menu & real file-object copy (`copy_file`) in Finder Reveal card**:
+  - Right-click any row for **Copy File (`⇧⌘C`, paste directly via `⌘V` into WeChat, Finder, Slack, or Mail)**, **Copy Path (`⌘C`)**, **Copy Path Index**, **Quick Look (`Space`)**, **Reveal in Finder (`Enter`)**, and **Open**.
+  - Added header **Copy File** quick button (supports single and batch file-object copy) and `draggable="true"` on file rows.
+
+### Changed
+- Removed inline per-row image thumbnails from the Finder Reveal card so the file list stays compact and crisp with clean file-type badges.
+- Replaced `assets/hero.jpg` and `assets/social-preview.png` with the rendered 5-icon floating Antigravity showcase.
+
 ## [0.7.1] - 2026-12-16
 
 ### Improved

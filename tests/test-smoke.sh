@@ -262,6 +262,7 @@ test -f "$TMP_ROOT/main-plugin/plugin.json"
 test -f "$TMP_ROOT/main-plugin/mcp_config.json"
 test -f "$TMP_ROOT/main-plugin/rules/AGENTS.md"
 test -x "$TMP_ROOT/main-plugin/mcp/finder-reveal-server.py"
+test -x "$TMP_ROOT/main-plugin/mcp/quick-look-hud.js"
 test -x "$TMP_ROOT/main-plugin/bin/agy-path-index"
 test -f "$TMP_ROOT/main-plugin/mcp/card.html"
 test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/bin/agy-icon"
@@ -269,6 +270,7 @@ test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravi
 test -f "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp_config.json"
 test -f "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/rules/AGENTS.md"
 test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp/finder-reveal-server.py"
+test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp/quick-look-hud.js"
 test -f "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp/card.html"
 test ! -e "$PARAGRAVITY_PROFILES_DIR/nocfg/home/.gemini"
 
@@ -306,11 +308,12 @@ reqs = [
     {"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "ui://finder-reveal/card.html"}},
     {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "show_file_card", "arguments": {"paths": [sys.argv[3]], "title": "Smoke Test"}}},
     {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "quick_look", "arguments": {"path": "/nonexistent-smoke-path"}}},
+    {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "copy_file", "arguments": {"path": "/nonexistent-smoke-path"}}},
 ]
 stdout, stderr = proc.communicate("\n".join(json.dumps(r) for r in reqs) + "\n", timeout=10)
 assert proc.returncode == 0, f"server exited {proc.returncode}: {stderr}"
 replies = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-assert len(replies) == 6, f"expected 6 replies, got {len(replies)}"
+assert len(replies) == 7, f"expected 7 replies, got {len(replies)}"
 assert replies[0]["result"]["serverInfo"]["version"] == manifest["version"]
 tools = {t["name"]: t for t in replies[1]["result"]["tools"]}
 assert tools["show_file_card"]["_meta"]["ui"]["resourceUri"] == "ui://finder-reveal/card.html"
@@ -318,16 +321,20 @@ assert tools["reveal_in_finder"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["open_file"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["copy_path"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["copy_all_paths"]["_meta"]["ui"]["visibility"] == ["app"]
+assert tools["copy_file"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["quick_look"]["_meta"]["ui"]["visibility"] == ["app"]
+assert tools["close_quick_look"]["_meta"]["ui"]["visibility"] == ["app"]
 res_item = replies[2]["result"]["resources"][0]
 assert res_item["mimeType"] == "text/html;profile=mcp-app"
 html_text = replies[3]["result"]["contents"][0]["text"]
 assert "<!doctype html>" in html_text.lower() and len(html_text) > 1000
-assert "copy_all_paths" in html_text and "quick_look" in html_text
+assert "copy_all_paths" in html_text and "copy_file" in html_text and "quick_look" in html_text
 sc = replies[4]["result"]["structuredContent"]
 assert sc["title"] == "Smoke Test"
 assert len(sc["files"]) == 1 and sc["files"][0]["exists"] is True and sc["files"][0]["name"] == "README.md"
+assert "thumbDataUrl" not in sc["files"][0]
 assert replies[5]["result"]["isError"] is True
+assert replies[6]["result"]["isError"] is True
 print("Finder Reveal MCP server smoke test passed")
 PY
 

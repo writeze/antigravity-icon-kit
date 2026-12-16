@@ -51,12 +51,12 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 
 `antigravity-icon-kit` solves all five:
 
-- Extracts the native `1024×1024` transparent foreground mark directly from your local `Antigravity.app` `Assets.car` at runtime (with an automatic `icon.icns` un-matting fallback for future releases; no copyrighted artwork is bundled in this repository).
+- Extracts the native `1024×1024` transparent foreground mark directly from your local `Antigravity.app` `Assets.car` at runtime (with an automatic `icon.icns` un-matting fallback for future releases; runtime icons are generated locally from your installed app).
 - Renders a native macOS squircle icon in any solid `#RRGGBB`, dual-stop gradient `#RRGGBB,#RRGGBB`, or built-in preset, with an optional frosted pill badge (`--badge WORK`) for multi-account clarity.
 - Applies the icon via top-level `Icon\r` + `FinderInfo`, leaving Google's original code signature valid (`codesign --verify -v` passes).
 - Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes). After syncing a new Antigravity version it shows one system notification; error dialogs follow the system language (Chinese or English).
 - Includes `agy-icon flush-cache` and automatic `CFBundleVersion` bumping so Finder, Launchpad/Apps, Spotlight, and Dock always stay in sync.
-- Ships a built-in zero-dependency **Finder Reveal** MCP App (`mcp/finder-reveal-server.py`, powered by `/usr/bin/python3`) so exported videos, images, and folders render an inline card in chat with **double-click to reveal in Finder**, **Finder**, **Quick Look preview**, **Open**, **Copy Path**, and batch copy actions — automatically distributed to your main account and every ParaGravity profile on install.
+- Ships a built-in zero-dependency **Finder Reveal** MCP App (`mcp/finder-reveal-server.py`, powered by `/usr/bin/python3`) so exported videos, images, and folders render an inline card in chat with **double-click to reveal in Finder**, **Spacebar Quick Look HUD** (auto-positioned in open screen space without covering the chat composer, with native drag-to-share & macOS Share sheet), **right-click quick menu**, **Copy File (`⇧⌘C` / `⌘V` into WeChat, Finder, Slack, or Mail)**, **Copy Path (`⌘C`)**, and batch copy actions — automatically distributed to your main account and every ParaGravity profile on install.
 - Includes a zero-upload macOS **Finder Quick Action** (`agy-icon install-quick-action`) to paste `[本地文件索引]` references for 20MB+ files or folders straight into Antigravity's prompt box (0 bytes read/uploaded), plus `agy-icon update` to upgrade the CLI, plugin, and all profiles in one command.
 
 ## Requirements

@@ -1283,7 +1283,7 @@ copy_plugin_to() {
     /bin/rm -rf "${plugin_dir:?}/$item"
     /usr/bin/ditto "$ROOT_DIR/$item" "$plugin_dir/$item"
   done
-  /bin/chmod 755 "$plugin_dir/bin/agy-icon" "$plugin_dir/bin/agy-path-index" "$plugin_dir/mcp/finder-reveal-server.py"
+  /bin/chmod 755 "$plugin_dir/bin/agy-icon" "$plugin_dir/bin/agy-path-index" "$plugin_dir/mcp/finder-reveal-server.py" "$plugin_dir/mcp/quick-look-hud.js"
 }
 
 # Copy the plugin into one ParaGravity profile home, if that profile already has Antigravity config.
@@ -1877,7 +1877,7 @@ cmd_update() {
   echo "Updating antigravity-icon-kit in $repo_dir (currently v$before_ver)..."
   git -C "$repo_dir" pull --ff-only
 
-  /bin/chmod 755 "$repo_dir/bin/agy-icon" "$repo_dir/bin/agy-path-index" "$repo_dir/mcp/finder-reveal-server.py" 2>/dev/null || true
+  /bin/chmod 755 "$repo_dir/bin/agy-icon" "$repo_dir/bin/agy-path-index" "$repo_dir/mcp/finder-reveal-server.py" "$repo_dir/mcp/quick-look-hud.js" 2>/dev/null || true
 
   local after_ver
   after_ver="$(read_plugin_version "$repo_dir/plugin.json")"

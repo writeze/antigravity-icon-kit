@@ -44,7 +44,7 @@ else
   git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
 fi
 
-/bin/chmod 755 "$INSTALL_DIR/bin/agy-icon" "$INSTALL_DIR/bin/agy-path-index" "$INSTALL_DIR/mcp/finder-reveal-server.py"
+/bin/chmod 755 "$INSTALL_DIR/bin/agy-icon" "$INSTALL_DIR/bin/agy-path-index" "$INSTALL_DIR/mcp/finder-reveal-server.py" "$INSTALL_DIR/mcp/quick-look-hud.js"
 /bin/ln -sf "$INSTALL_DIR/bin/agy-icon" "$BIN_DIR/agy-icon"
 
 # Make the same CLI available inside every ParaGravity profile ($HOME/.local/bin there).
