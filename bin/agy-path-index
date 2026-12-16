@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Zero-upload macOS helper: format local file path index and paste into Antigravity's prompt box."""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from urllib.parse import unquote, urlparse
+
+ANTIGRAVITY_BUNDLE_ID = "com.google.antigravity"
+
+
+def normalize_path(raw):
+    p = (raw or "").strip()
+    if not p:
+        return ""
+    if p.startswith("file://"):
+        p = unquote(urlparse(p).path or "")
+    p = os.path.expanduser(p)
+    return os.path.abspath(p)
+
+
+def format_size(num_bytes):
+    if num_bytes < 1024:
+        return f"{int(num_bytes)} B"
+    units = ["KB", "MB", "GB", "TB"]
+    val = float(num_bytes) / 1024.0
+    idx = 0
+    while val >= 1024.0 and idx < len(units) - 1:
+        val /= 1024.0
+        idx += 1
+    if val >= 100:
+        return f"{val:.0f} {units[idx]}"
+    if val >= 10:
+        return f"{val:.1f} {units[idx]}"
+    return f"{val:.2f} {units[idx]}"
+
+
+def describe_path(path):
+    """Inspect only stat metadata — never reads file contents."""
+    try:
+        st = os.stat(path)
+        if os.path.isdir(path):
+            return f"{path} (文件夹)"
+        return f"{path} ({format_size(st.st_size)})"
+    except OSError:
+        return path
+
+
+def build_index_text(paths, plain=False):
+    deduped = []
+    seen = set()
+    for raw in paths:
+        norm = normalize_path(raw)
+        if norm and norm not in seen:
+            seen.add(norm)
+            deduped.append(norm)
+    if not deduped:
+        return "", 0
+    if plain:
+        return "\n".join(deduped), len(deduped)
+    if len(deduped) == 1:
+        return f"[本地文件索引] {describe_path(deduped[0])}", 1
+    lines = ["[本地文件索引]"] + [f"- {describe_path(p)}" for p in deduped]
+    return "\n".join(lines), len(deduped)
+
+
+def copy_to_clipboard(text):
+    res = subprocess.run(["/usr/bin/pbcopy"], input=text.encode("utf-8"), capture_output=True)
+    return res.returncode == 0
+
+
+def notify_macos(title, message):
+    script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+    subprocess.run(
+        ["/usr/bin/osascript", "-e", script, "--", title, message],
+        capture_output=True,
+        text=True,
+    )
+
+
+def activate_frontmost_antigravity():
+    jxa = f"""
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("{ANTIGRAVITY_BUNDLE_ID}");
+const pids = new Set();
+for (let i = 0; i < (apps ? apps.count : 0); i++) {{
+  pids.add(Number(apps.objectAtIndex(i).processIdentifier));
+}}
+let targetPid = null;
+const rawWins = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+const wins = rawWins ? ObjC.deepUnwrap(rawWins) : [];
+if (Array.isArray(wins)) {{
+  for (const w of wins) {{
+    const pid = Number(w.kCGWindowOwnerPID);
+    if (pids.has(pid) && Number(w.kCGWindowLayer || 0) === 0) {{
+      targetPid = pid;
+      break;
+    }}
+  }}
+}}
+if (!targetPid && apps && apps.count > 0) {{
+  targetPid = Number(apps.objectAtIndex(0).processIdentifier);
+}}
+if (targetPid) {{
+  const target = $.NSRunningApplication.runningApplicationWithProcessIdentifier(targetPid);
+  if (target && !target.isNil()) {{
+    target.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
+    "activated";
+  }} else {{
+    "not_found";
+  }}
+}} else {{
+  "not_running";
+}}
+"""
+    res = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", jxa],
+        capture_output=True,
+        text=True,
+        timeout=3.0,
+    )
+    out = (res.stdout or "").strip()
+    if out == "activated":
+        return True
+    # Fallback: launch Antigravity if not currently running
+    subprocess.run(["/usr/bin/open", "-b", ANTIGRAVITY_BUNDLE_ID], capture_output=True, text=True)
+    return False
+
+
+def send_cmd_v():
+    script = 'tell application "System Events" to keystroke "v" using command down'
+    res = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=3.0)
+    return res.returncode == 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Format local file paths as a zero-upload index and paste into Antigravity's prompt box."
+    )
+    parser.add_argument("paths", nargs="*", help="Local file or folder paths")
+    parser.add_argument("--plain", action="store_true", help="Output bare paths without [本地文件索引] prefix/sizes")
+    parser.add_argument("--print-only", action="store_true", help="Print formatted text to stdout only")
+    parser.add_argument("--copy-only", action="store_true", help="Copy to clipboard without activating Antigravity or pasting")
+    parser.add_argument("--no-notify", action="store_true", help="Suppress fallback macOS notifications")
+    args = parser.parse_args()
+
+    raw_paths = list(args.paths)
+    if not raw_paths and not sys.stdin.isatty():
+        raw_paths = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+
+    text, count = build_index_text(raw_paths, plain=args.plain)
+    if count == 0:
+        sys.stderr.write("No valid paths provided.\n")
+        return 1
+
+    if args.print_only:
+        sys.stdout.write(text + "\n")
+        return 0
+
+    if not copy_to_clipboard(text):
+        sys.stderr.write("Failed to write path index to clipboard via pbcopy.\n")
+        return 1
+
+    if args.copy_only:
+        sys.stdout.write(text + "\n")
+        return 0
+
+    was_running = activate_frontmost_antigravity()
+    if not was_running:
+        if not args.no_notify:
+            notify_macos("Antigravity 路径索引", f"已复制 {count} 项本地路径（0 B 上传），窗口就绪后按 ⌘V 粘贴")
+        return 0
+
+    time.sleep(0.15)
+    pasted = send_cmd_v()
+    if not pasted and not args.no_notify:
+        notify_macos("Antigravity 路径索引", f"已复制 {count} 项路径（0 B 上传），按 ⌘V 粘贴到提示框（授予辅助功能权限后可自动粘贴）")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

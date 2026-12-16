@@ -11,7 +11,7 @@
 
 ![配色与角标预览](assets/preview.svg)
 
-为 macOS 上的 Google Antigravity 提供防更新自定义图标、**类似 MultiClaude 的多账号独立启动器**，以及**对话内嵌的访达直达文件卡片**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
+为 macOS 上的 Google Antigravity 提供防更新自定义图标、**类似 MultiClaude 的多账号独立启动器**、**对话内嵌的访达直达文件卡片**，以及**大文件免上传访达快速操作**。仓库同时包含标准 Antigravity 插件和独立命令行工具，不安装后台常驻进程。
 
 ## 一句话交给你的 AI Agent 自动配置
 
@@ -44,7 +44,8 @@
 - 通过顶层 `Icon\r` 与 `FinderInfo` 应用图标，不修改签名包内部文件，`codesign --verify -v` 校验保持通过。
 - 生成独立的 `.app` 启动器，只在点击打开软件时检查版本同步和图标状态，启动完成后立即退出，没有后台常驻进程。同步到新版本后弹一条系统通知；出错提示按系统语言显示中文或英文。
 - 内置 `agy-icon flush-cache` 和换色自动递增版本号，保证访达、启动台、聚焦搜索和程序坞显示完全一致。
-- 内置零外部依赖的 **访达直达卡片** MCP App（基于 macOS 自带 `/usr/bin/python3`），交付视频、图片、文件夹等本地文件时在对话中直接渲染交互卡片，支持**双击条目直达访达**、一键打开和复制路径，执行一次 `install-plugin` 即可自动同步到主账号和全部 ParaGravity 分身。
+- 内置零外部依赖的 **访达直达卡片** MCP App（基于 macOS 自带 `/usr/bin/python3`），交付视频、图片、文件夹等本地文件时在对话中直接渲染交互卡片，支持**双击条目直达访达**、**Quick Look 快速预览**、一键打开、复制单条/全部路径与 `[本地文件索引]`，执行一次 `install-plugin` 即可自动同步到主账号和全部 ParaGravity 分身。
+- 内置 **大文件免上传访达快速操作**（`agy-icon install-quick-action`），可将 20MB+ 文件或文件夹路径索引直接粘贴到 Antigravity 提示框（0 B 读取与上传）；并提供 `agy-icon update` 一键从 GitHub 拉取并同步升级主账号和全部分身插件。
 
 ## 环境要求
 
@@ -55,13 +56,13 @@
 
 ## 快速安装
 
-### 一行命令安装（CLI + Antigravity 插件）
+### 一行命令安装（CLI + Antigravity 插件 + 访达快速操作）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```
 
-去掉 `--plugin` 则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。
+如不需要访达快速操作可改用 `--plugin`，去掉参数则只安装命令行工具（`~/.local/bin/agy-icon`）。带上 `--plugin` 或 `--all` 安装后，在 Antigravity 的插件管理页启用 **Antigravity Icon Kit (macOS)** 即可在对话中直接调用。后续运行 `agy-icon update` 即可从 GitHub 拉取最新代码并同步更新全部分身插件。
 
 装一次，所有账号都能用：安装脚本总是装到你的真实用户目录，即使是在分身窗口里让 Agent 执行（这时 `$HOME` 指向分身目录）。装完后会把 `agy-icon` 软链接到每个 ParaGravity 分身的 `~/.local/bin`，并把插件复制进每个分身。之后用 `setup-profile` 新建的分身会自动带上命令行、插件和 Skills。
 
@@ -134,7 +135,7 @@ agy-icon recolor "/Applications/Antigravity work.app" --clear-badge
 agy-icon flush-cache
 ```
 
-### 查看、批量同步、刷新缓存与环境自检
+### 查看、批量同步、刷新缓存、升级与环境自检
 
 ```bash
 agy-icon list
@@ -142,6 +143,8 @@ agy-icon sync
 agy-icon flush-cache
 agy-icon apply --color "#1C1F26" --target "/Applications/Antigravity.app"
 agy-icon reset "/Applications/Antigravity.app"
+agy-icon update --check
+agy-icon update
 agy-icon doctor
 agy-icon presets
 ```
@@ -152,9 +155,22 @@ Antigravity 聊天区里普通的 `file://` 链接无法直接双击跳转 macOS
 
 - 当 Agent 生成或交付本地文件（如 `.mp4`、`.png`、`.pdf`、`.zip` 或项目目录）时，会在对话里自动附带一张紧凑的文件操作卡片。
 - **双击条目**或点击 **访达** 按钮：直接调用 `open -R` 弹出 macOS 访达并高亮选中该文件。
-- 点击 **打开** 按钮用系统默认应用打开（自动拦截 `.sh` / `.command` / `.app` 等可执行类型防止误运行），或点击 **复制路径** 通过 `pbcopy` 直接写入剪贴板。
+- 点击 **预览** 按钮直接唤起 macOS Quick Look（`qlmanage -p`）预览，点击 **打开** 按钮用系统默认应用打开（自动拦截 `.sh` / `.command` / `.app` 等可执行类型防止误运行），或点击 **复制路径** 通过 `pbcopy` 直接写入剪贴板。
+- 多文件卡片顶部提供一键 **复制全部**（逐行路径）与 **复制索引**（`[本地文件索引]` 零上传格式）按钮。
 - 整个 MCP 服务使用系统自带的 `/usr/bin/python3` 运行，不需要安装 Node.js 或任何第三方运行时依赖；所有系统操作工具均设为 `visibility: ["app"]`，只能由用户点击卡片触发。
 - 如需二次开发并重新打包卡片界面，修改 `mcp-ui/src/main.js` 后运行 `npm --prefix mcp-ui install && npm --prefix mcp-ui run build` 即可更新 `mcp/card.html`。
+
+## 大文件免上传：访达「快速操作」直插提示框
+
+直接把 20MB+ 的视频、压缩包或文件夹拖入 Antigravity 输入框会触发文件上传或超限。安装内置的零后台常驻 macOS 访达快速操作后，可以直接把路径索引粘贴进当前提示框：
+
+```bash
+agy-icon install-quick-action
+```
+
+- **访达右键直达**：在访达选中任意大小的文件或文件夹 → 右键 **快速操作** → **发送路径索引到 Antigravity**（也可在「系统设置 → 键盘 → 键盘快捷键 → 服务 → 文件和文件夹」为它绑定快捷键）。
+- **0 B 读取与上传**：只读取路径和文件体积，格式化为 `[本地文件索引] /path/to/demo.mp4 (24.8 MB)`，自动切回当前最前端的 Antigravity 窗口（兼容 ParaGravity 多账号窗口）并粘贴到提示框；若尚未授予系统「辅助功能」权限，会自动写入剪贴板并提示按 `⌘V` 粘贴。
+- 也可在终端直接运行 `agy-icon send-path <文件...>`，或用 `agy-icon uninstall-quick-action` 卸载。
 
 ## 内置配色
 

@@ -11,13 +11,18 @@ REPO_URL="${AGY_ICON_REPO:-https://github.com/writeze/antigravity-icon-kit.git}"
 INSTALL_DIR="${AGY_ICON_HOME:-$REAL_HOME/.local/share/antigravity-icon-kit}"
 BIN_DIR="${AGY_ICON_BIN:-$REAL_HOME/.local/bin}"
 WITH_PLUGIN=0
+WITH_QUICK_ACTION=0
 
 for arg in "$@"; do
   case "$arg" in
-    --plugin) WITH_PLUGIN=1 ;;
+    --plugin)       WITH_PLUGIN=1 ;;
+    --quick-action) WITH_QUICK_ACTION=1 ;;
+    --all)          WITH_PLUGIN=1; WITH_QUICK_ACTION=1 ;;
     -h|--help)
-      echo "Usage: install.sh [--plugin]"
-      echo "  --plugin  Also install the Antigravity plugin for the main account and every ParaGravity profile"
+      echo "Usage: install.sh [--plugin] [--quick-action] [--all]"
+      echo "  --plugin        Also install the Antigravity plugin for the main account and every ParaGravity profile"
+      echo "  --quick-action  Also install the zero-upload macOS Finder Quick Action"
+      echo "  --all           Install CLI, Antigravity plugin, and Finder Quick Action"
       exit 0
       ;;
   esac
@@ -39,7 +44,7 @@ else
   git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
 fi
 
-/bin/chmod 755 "$INSTALL_DIR/bin/agy-icon"
+/bin/chmod 755 "$INSTALL_DIR/bin/agy-icon" "$INSTALL_DIR/bin/agy-path-index" "$INSTALL_DIR/mcp/finder-reveal-server.py"
 /bin/ln -sf "$INSTALL_DIR/bin/agy-icon" "$BIN_DIR/agy-icon"
 
 # Make the same CLI available inside every ParaGravity profile ($HOME/.local/bin there).
@@ -54,6 +59,10 @@ fi
 
 if [[ "$WITH_PLUGIN" -eq 1 ]]; then
   "$BIN_DIR/agy-icon" install-plugin
+fi
+
+if [[ "$WITH_QUICK_ACTION" -eq 1 ]]; then
+  "$BIN_DIR/agy-icon" install-quick-action
 fi
 
 echo ""

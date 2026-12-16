@@ -16,5 +16,5 @@ jobs:
         env:
           FORCE_SYNTHETIC_GLYPH: "1"
         run: |
-          chmod +x bin/agy-icon tests/test-smoke.sh
+          chmod +x bin/agy-icon bin/agy-path-index mcp/finder-reveal-server.py tests/test-smoke.sh
           ./tests/test-smoke.sh

@@ -10,6 +10,20 @@ from urllib.parse import unquote, urlparse
 
 APP_URI = "ui://finder-reveal/card.html"
 DEFAULT_HTML_PATH = Path(__file__).resolve().parent / "card.html"
+PLUGIN_MANIFEST_PATH = Path(__file__).resolve().parent.parent / "plugin.json"
+
+
+def load_plugin_version():
+    try:
+        data = json.loads(PLUGIN_MANIFEST_PATH.read_text(encoding="utf-8"))
+        ver = data.get("version")
+        if isinstance(ver, str) and ver.strip():
+            return ver.strip()
+    except OSError:
+        pass
+    except json.JSONDecodeError:
+        pass
+    return "0.6.0"
 
 BLOCKED_OPEN_EXTS = {
     ".app",
@@ -311,14 +325,121 @@ def handle_copy_path(args):
     }
 
 
+def describe_index_entry(path):
+    """Inspect stat metadata only (0 bytes read)."""
+    try:
+        st = os.stat(path)
+        if os.path.isdir(path):
+            return f"{path} (文件夹)"
+        return f"{path} ({format_size(st.st_size)})"
+    except OSError:
+        return path
+
+
+def handle_copy_all_paths(args):
+    raw_paths = args.get("paths")
+    if not isinstance(raw_paths, list):
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "路径列表为空"}],
+            "structuredContent": {"ok": False, "error": "路径列表为空"},
+        }
+
+    mode = args.get("mode") if args.get("mode") in ("plain", "index") else "plain"
+    deduped = []
+    seen = set()
+    for item in raw_paths:
+        norm = normalize_local_path(item)
+        if norm and norm not in seen:
+            seen.add(norm)
+            deduped.append(norm)
+
+    if not deduped:
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "没有有效路径"}],
+            "structuredContent": {"ok": False, "error": "没有有效路径"},
+        }
+
+    if mode == "index":
+        if len(deduped) == 1:
+            text = f"[本地文件索引] {describe_index_entry(deduped[0])}"
+        else:
+            text = "\n".join(["[本地文件索引]"] + [f"- {describe_index_entry(p)}" for p in deduped])
+    else:
+        text = "\n".join(deduped)
+
+    res = subprocess.run(["/usr/bin/pbcopy"], input=text.encode("utf-8"), capture_output=True)
+    if res.returncode == 0:
+        label = f"已复制 {len(deduped)} 项路径索引" if mode == "index" else f"已复制 {len(deduped)} 条路径"
+        return {
+            "content": [{"type": "text", "text": label}],
+            "structuredContent": {
+                "ok": True,
+                "action": "copy_all",
+                "mode": mode,
+                "count": len(deduped),
+                "message": label,
+            },
+        }
+    return {
+        "isError": True,
+        "content": [{"type": "text", "text": "批量复制失败"}],
+        "structuredContent": {"ok": False, "error": "批量复制失败"},
+    }
+
+
+def handle_quick_look(args):
+    target = normalize_local_path(args.get("path"))
+    if not target:
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "路径为空"}],
+            "structuredContent": {"ok": False, "error": "路径为空"},
+        }
+
+    if not os.path.exists(target):
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "文件不存在，无法预览"}],
+            "structuredContent": {"ok": False, "error": "文件不存在，无法预览"},
+        }
+
+    if os.path.isdir(target):
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": "文件夹请直接使用「访达」打开"}],
+            "structuredContent": {"ok": False, "error": "文件夹请直接使用「访达」打开"},
+        }
+
+    try:
+        subprocess.Popen(
+            ["/usr/bin/qlmanage", "-p", target],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {
+            "content": [{"type": "text", "text": f"已启动快速查看：{target}"}],
+            "structuredContent": {"ok": True, "action": "quick_look", "path": target, "message": "已打开快速查看"},
+        }
+    except OSError as exc:
+        err = str(exc)
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": f"启动快速查看失败：{err}"}],
+            "structuredContent": {"ok": False, "error": err},
+        }
+
+
 TOOLS = [
     {
         "name": "show_file_card",
         "title": "显示访达直达文件卡片",
         "description": (
             "Render an inline interactive file card for one or more local files or folders, "
-            "letting the user double-click or click a button to reveal in macOS Finder, "
-            "open with the default app, or copy the absolute path."
+            "letting the user double-click or click buttons to reveal in macOS Finder, "
+            "preview via Quick Look, open with the default app, or copy single/all paths."
         ),
         "inputSchema": {
             "type": "object",
@@ -380,6 +501,31 @@ TOOLS = [
         },
         "_meta": {"ui": {"visibility": ["app"]}},
     },
+    {
+        "name": "copy_all_paths",
+        "title": "Copy All Paths",
+        "description": "Copy multiple local paths or a zero-upload path index list to the macOS clipboard (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                "mode": {"type": "string", "enum": ["plain", "index"]},
+            },
+            "required": ["paths"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
+    {
+        "name": "quick_look",
+        "title": "Quick Look Preview",
+        "description": "Preview a local file using macOS Quick Look (app-only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+        "_meta": {"ui": {"visibility": ["app"]}},
+    },
 ]
 
 
@@ -408,7 +554,7 @@ def handle_request(msg):
                 },
                 "serverInfo": {
                     "name": "finder-reveal",
-                    "version": "1.0.0",
+                    "version": load_plugin_version(),
                 },
             }
             send_message({"jsonrpc": "2.0", "id": req_id, "result": result})
@@ -482,6 +628,10 @@ def handle_request(msg):
                 res = handle_open_file(tool_args)
             elif tool_name == "copy_path":
                 res = handle_copy_path(tool_args)
+            elif tool_name == "copy_all_paths":
+                res = handle_copy_all_paths(tool_args)
+            elif tool_name == "quick_look":
+                res = handle_quick_look(tool_args)
             else:
                 send_message({
                     "jsonrpc": "2.0",

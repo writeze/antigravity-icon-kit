@@ -17,19 +17,25 @@ ls -d /Applications/Antigravity.app ~/Applications/Antigravity.app 2>/dev/null |
 - If `uname -s` is not `Darwin`, stop and inform the user that `antigravity-icon-kit` is macOS-only.
 - If `clang` is missing, ask the user to run `xcode-select --install`.
 
-## Step 2: Install `antigravity-icon-kit` (CLI + Antigravity Plugin)
+## Step 2: Install `antigravity-icon-kit` (CLI + Antigravity Plugin + Optional Finder Quick Action)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```
 
-The installer always targets the user's real home folder (resolved with `dscl`), even if you run inside an isolated ParaGravity profile where `$HOME` points elsewhere. It also links the CLI and copies the plugin into every existing profile, so you do not need to install per account.
+Use `--plugin` instead of `--all` if the user does not want the zero-upload macOS Finder Quick Action (`发送路径索引到 Antigravity`). The installer always targets the user's real home folder (resolved with `dscl`), even if you run inside an isolated ParaGravity profile where `$HOME` points elsewhere. It also links the CLI and copies the plugin (including the zero-dependency Finder Reveal MCP App) into every existing profile, so you do not need to install per account.
 
-Verify installation:
+Verify installation (checks macOS, `clang`, `python3`, Antigravity, plugin version/MCP sync across profiles, and Quick Action status):
 
 ```bash
 ~/.local/bin/agy-icon doctor
 ~/.local/bin/agy-icon presets
+```
+
+To upgrade later from GitHub and sync all profiles in one command:
+
+```bash
+~/.local/bin/agy-icon update
 ```
 
 ## Step 2.5: Check for launchers made earlier

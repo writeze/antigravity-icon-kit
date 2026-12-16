@@ -11,7 +11,7 @@
 
 ![Color Presets and Badge Preview](assets/preview.svg)
 
-Update-proof custom macOS app icons, **MultiClaude-style multi-account launchers**, and **inline Finder-reveal file cards** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
+Update-proof custom macOS app icons, **MultiClaude-style multi-account launchers**, **inline Finder-reveal file cards**, and a **zero-upload macOS Finder Quick Action** for Google Antigravity, packaged as both a standard **Antigravity Plugin** and a standalone zero-dependency CLI.
 
 ## Let Your AI Agent Set It Up (One Sentence)
 
@@ -44,7 +44,8 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 - Applies the icon via top-level `Icon\r` + `FinderInfo`, leaving Google's original code signature valid (`codesign --verify -v` passes).
 - Creates a lightweight `.app` launcher that checks/syncs updates and restores the icon **only when you click to launch** (exits immediately, zero background processes). After syncing a new Antigravity version it shows one system notification; error dialogs follow the system language (Chinese or English).
 - Includes `agy-icon flush-cache` and automatic `CFBundleVersion` bumping so Finder, Launchpad/Apps, Spotlight, and Dock always stay in sync.
-- Ships a built-in zero-dependency **Finder Reveal** MCP App (`mcp/finder-reveal-server.py`, powered by `/usr/bin/python3`) so exported videos, images, and folders render an inline card in chat with **double-click to reveal in Finder**, **Finder**, **Open**, and **Copy Path** buttons — automatically distributed to your main account and every ParaGravity profile on install.
+- Ships a built-in zero-dependency **Finder Reveal** MCP App (`mcp/finder-reveal-server.py`, powered by `/usr/bin/python3`) so exported videos, images, and folders render an inline card in chat with **double-click to reveal in Finder**, **Finder**, **Quick Look preview**, **Open**, **Copy Path**, and batch copy actions — automatically distributed to your main account and every ParaGravity profile on install.
+- Includes a zero-upload macOS **Finder Quick Action** (`agy-icon install-quick-action`) to paste `[本地文件索引]` references for 20MB+ files or folders straight into Antigravity's prompt box (0 bytes read/uploaded), plus `agy-icon update` to upgrade the CLI, plugin, and all profiles in one command.
 
 ## Requirements
 
@@ -55,13 +56,13 @@ When you customize the Antigravity icon or run multiple isolated accounts on mac
 
 ## Quick Install
 
-### One-line install (CLI + Antigravity Plugin)
+### One-line install (CLI + Antigravity Plugin + Finder Quick Action)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --plugin
+curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all
 ```
 
-Omit `--plugin` to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations.
+Pass `--plugin` (without Quick Action) or omit flags to install only the CLI (`~/.local/bin/agy-icon`). After installing with `--plugin` or `--all`, enable **Antigravity Icon Kit (macOS)** in Antigravity Customizations. To upgrade later from GitHub and sync every profile, run `agy-icon update`.
 
 Install once, use from every account: the installer always writes to your real home folder, even when you run it from an agent inside an isolated profile window (where `$HOME` points at the profile). It then links `agy-icon` into each ParaGravity profile's `~/.local/bin` and copies the plugin into each profile. Profiles created later with `setup-profile` get the CLI, plugin, and Skills automatically.
 
@@ -134,7 +135,7 @@ agy-icon recolor "/Applications/Antigravity work.app" --clear-badge
 agy-icon flush-cache
 ```
 
-### List, sync, flush cache, or diagnose
+### List, sync, flush cache, update, or diagnose
 
 ```bash
 agy-icon list
@@ -142,6 +143,8 @@ agy-icon sync
 agy-icon flush-cache
 agy-icon apply --color "#1C1F26" --target "/Applications/Antigravity.app"
 agy-icon reset "/Applications/Antigravity.app"
+agy-icon update --check
+agy-icon update
 agy-icon doctor
 agy-icon presets
 ```
@@ -152,9 +155,22 @@ In Antigravity chat, plain `file://` links do not reveal local files directly in
 
 - Whenever the agent delivers local files (such as `.mp4`, `.png`, `.pdf`, `.zip`, or exported folders), it renders a compact interactive card inline in the conversation.
 - **Double-click any row** or click **Finder** to call `open -R` and highlight the file in macOS Finder immediately.
-- Click **Open** to launch the file with its default macOS app (executable scripts and `.app` bundles are blocked for safety) or **Copy Path** to copy the absolute path via `pbcopy`.
+- Click **Preview** to open macOS Quick Look (`qlmanage -p`), **Open** to launch the file with its default macOS app (executable scripts and `.app` bundles are blocked for safety), or **Copy Path** to copy the absolute path via `pbcopy`.
+- Multi-file cards include one-click **Copy All** (newline-separated paths) and **Copy Index** (`[本地文件索引]` zero-upload format) buttons in the card header.
 - All Finder action tools use `visibility: ["app"]` (triggered only by your clicks in the card, never by the model directly) and require zero Node.js runtime dependencies.
 - To customize and rebuild the card UI from source, edit `mcp-ui/src/main.js` and run `npm --prefix mcp-ui install && npm --prefix mcp-ui run build`.
+
+## Zero-Upload Finder Quick Action (Paste Path Index Into Prompt Box)
+
+Dragging a 20MB+ video, archive, or folder into Antigravity's chat composer uploads file bytes (or hits attachment size limits). Install the zero-daemon macOS Finder Quick Action instead:
+
+```bash
+agy-icon install-quick-action
+```
+
+- **Right-click in Finder** on any file(s) or folder(s) → **Quick Actions** → **发送路径索引到 Antigravity** (or bind a keyboard shortcut under **System Settings → Keyboard → Keyboard Shortcuts → Services → Files and Folders**).
+- Reads **0 bytes** of file content — formats `[本地文件索引] /abs/path/to/file.mp4 (24.8 MB)`, focuses the frontmost Antigravity window (including ParaGravity profile windows), and pastes directly into the prompt text box (falls back to clipboard + notification if macOS Accessibility permission isn't granted yet).
+- Also available from Terminal via `agy-icon send-path <file...>`, or remove with `agy-icon uninstall-quick-action`.
 
 ## Built-in Color Presets
 

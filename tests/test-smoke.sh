@@ -11,8 +11,9 @@ export PARAGRAVITY_PROFILES_DIR="$TMP_ROOT/profiles"
 export AGY_ICON_PGRAV="/nonexistent/pgrav"
 export AGY_ICON_BACKUP_DIR="$TMP_ROOT/backups"
 
-echo "[1/14] Checking shell syntax and plugin.json schema..."
+echo "[1/16] Checking shell/python syntax and plugin.json schema..."
 /bin/bash -n "$CLI" "$ROOT_DIR/install.sh"
+/usr/bin/python3 -m py_compile "$ROOT_DIR/bin/agy-path-index" "$ROOT_DIR/mcp/finder-reveal-server.py"
 /usr/bin/python3 - "$ROOT_DIR/plugin.json" << 'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -24,14 +25,17 @@ assert isinstance(data["suggestedPrompts"], list) and len(data["suggestedPrompts
 print("plugin.json valid (v" + data["version"] + ")")
 PY
 
-echo "[2/14] Checking presets and doctor commands..."
+echo "[2/16] Checking presets and doctor commands..."
 PRESETS_OUT="$("$CLI" presets)"
 printf '%s\n' "$PRESETS_OUT" | /usr/bin/grep -q "#1D3557"
 printf '%s\n' "$PRESETS_OUT" | /usr/bin/grep -q "aurora"
 DOCTOR_OUT="$("$CLI" doctor)"
 printf '%s\n' "$DOCTOR_OUT" | /usr/bin/grep -q "macOS:"
+printf '%s\n' "$DOCTOR_OUT" | /usr/bin/grep -q "python3:"
+printf '%s\n' "$DOCTOR_OUT" | /usr/bin/grep -q "Plugin:"
+printf '%s\n' "$DOCTOR_OUT" | /usr/bin/grep -q "QuickAction:"
 
-echo "[3/14] Creating profile launcher with dual-color gradient + WORK badge..."
+echo "[3/16] Creating profile launcher with dual-color gradient + WORK badge..."
 FAKE_RUNTIME_ROOT="$TMP_ROOT/Runtimes.noindex"
 FAKE_RUNTIME_APP="$FAKE_RUNTIME_ROOT/Antigravity demo.app"
 /bin/mkdir -p "$FAKE_RUNTIME_APP/Contents/MacOS"
@@ -95,20 +99,20 @@ if "$CLI" create --profile "../evil" --color aurora --out-dir "$TMP_ROOT" ${GLYP
   exit 1
 fi
 
-echo "[4/14] Validating packed .icns and 1024x1024 rendered PNG..."
+echo "[4/16] Validating packed .icns and 1024x1024 rendered PNG..."
 /usr/bin/iconutil -c iconset "$LAUNCHER/Contents/Resources/AppIcon.icns" -o "$TMP_ROOT/unpacked.iconset"
 test -f "$TMP_ROOT/unpacked.iconset/icon_512x512@2x.png"
 W="$(/usr/bin/sips -g pixelWidth "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '/pixelWidth/{print $2}')"
 test "$W" = "1024"
 
-echo "[5/14] Checking list command output..."
+echo "[5/16] Checking list command output..."
 LIST_OUT="$("$CLI" list --dir "$TMP_ROOT")"
 echo "$LIST_OUT"
 echo "$LIST_OUT" | /usr/bin/grep -q "WORK"
 echo "$LIST_OUT" | /usr/bin/grep -q "#0F766E,#312E81"
 echo "$LIST_OUT" | /usr/bin/grep -q "OK"
 
-echo "[6/14] Simulating app update wiping Icon\\r and verifying agy-icon sync restores it..."
+echo "[6/16] Simulating app update wiping Icon\\r and verifying agy-icon sync restores it..."
 ICON_RSRC="$FAKE_RUNTIME_APP/Icon"$'\r'"/..namedfork/rsrc"
 /bin/rm -f "$FAKE_RUNTIME_APP/Icon"$'\r'
 /usr/bin/xattr -d com.apple.FinderInfo "$FAKE_RUNTIME_APP" 2>/dev/null || true
@@ -127,7 +131,7 @@ test "$RSRC_SZ_RESTORED" -gt 10000
 LIST_AFTER_SYNC="$("$CLI" list --dir "$TMP_ROOT")"
 printf '%s\n' "$LIST_AFTER_SYNC" | /usr/bin/grep -q "OK"
 
-echo "[7/14] Testing recolor with badge update and --clear-badge..."
+echo "[7/16] Testing recolor with badge update and --clear-badge..."
 SHA_1="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
 "$CLI" recolor "$LAUNCHER" --color "#1E3A8A,#6D28D9" --badge PRO
 SHA_2="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
@@ -138,14 +142,14 @@ printf '%s\n' "$LIST_AFTER_RECOLOR" | /usr/bin/grep -q "PRO"
 SHA_3="$(/usr/bin/shasum -a 256 "$LAUNCHER/Contents/Resources/AppIcon.png" | /usr/bin/awk '{print $1}')"
 test "$SHA_2" != "$SHA_3"
 
-echo "[8/14] Testing flush-cache (--no-restart) and install-plugin..."
+echo "[8/16] Testing flush-cache (--no-restart) and install-plugin..."
 "$CLI" flush-cache --no-restart --dir "$TMP_ROOT"
 "$CLI" install-plugin --plugin-dir "$TMP_ROOT/test-plugin"
 test -f "$TMP_ROOT/test-plugin/plugin.json"
 test -x "$TMP_ROOT/test-plugin/bin/agy-icon"
 test -f "$TMP_ROOT/test-plugin/skills/antigravity-icon/SKILL.md"
 
-echo "[9/14] Testing setup-profile (MultiClaude-style one-command flow)..."
+echo "[9/16] Testing setup-profile (MultiClaude-style one-command flow)..."
 SETUP_RUNTIME_ROOT="$TMP_ROOT/SetupRuntimes.noindex"
 /bin/mkdir -p "$SETUP_RUNTIME_ROOT/Antigravity team.app/Contents/MacOS"
 /bin/cat > "$SETUP_RUNTIME_ROOT/Antigravity team.app/Contents/Info.plist" << 'EOF'
@@ -179,7 +183,7 @@ test ! -e "$PARAGRAVITY_PROFILES_DIR/team/home/.gemini/antigravity"
 /bin/ls "$AGY_ICON_BACKUP_DIR" | /usr/bin/grep -q "^Antigravity team-"
 test -z "$(/bin/ls -A "$TMP_ROOT" | /usr/bin/grep agy-icon-staging || true)"
 
-echo "[10/14] Testing link-shared (skills + shared files without touching .gemini/antigravity)..."
+echo "[10/16] Testing link-shared (skills + shared files without touching .gemini/antigravity)..."
 FAKE_SRC_HOME="$TMP_ROOT/fake-src-home"
 FAKE_PROFILES="$TMP_ROOT/fake-profiles"
 /bin/mkdir -p "$FAKE_SRC_HOME/.agents/skills" "$FAKE_SRC_HOME/.gemini/config/skills" "$FAKE_SRC_HOME/Documents"
@@ -191,11 +195,11 @@ test -L "$FAKE_PROFILES/team/home/Documents"
 test -L "$FAKE_PROFILES/team/home/.gitconfig"
 test ! -e "$FAKE_PROFILES/team/home/.gemini/antigravity"
 
-echo "[11/14] Testing reset..."
+echo "[11/16] Testing reset..."
 "$CLI" reset "$FAKE_RUNTIME_APP"
 test ! -f "$FAKE_RUNTIME_APP/Icon"$'\r'
 
-echo "[12/14] Testing adopt of a pre-0.4 hand-made launcher..."
+echo "[12/16] Testing adopt of a pre-0.4 hand-made launcher..."
 LEGACY_DIR="$TMP_ROOT/legacy-apps"
 LEGACY="$LEGACY_DIR/Antigravity demo2.app"
 /bin/mkdir -p "$LEGACY/Contents/MacOS" "$LEGACY/Contents/Resources" "$PARAGRAVITY_PROFILES_DIR/demo2/home"
@@ -251,15 +255,17 @@ fi
 ( source "$LEGACY/Contents/Resources/launcher.conf"; test "$COLOR" = "#581C87" && test "$BADGE" = "2" )
 /usr/bin/grep -q "^PROFILES_DIR=" "$LEGACY/Contents/Resources/launcher.conf"
 
-echo "[13/14] Testing install-plugin distribution into profiles..."
+echo "[13/16] Testing install-plugin distribution into profiles..."
 /bin/mkdir -p "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config" "$PARAGRAVITY_PROFILES_DIR/nocfg/home"
 "$CLI" install-plugin --plugin-dir "$TMP_ROOT/main-plugin" --profiles-dir "$PARAGRAVITY_PROFILES_DIR"
 test -f "$TMP_ROOT/main-plugin/plugin.json"
 test -f "$TMP_ROOT/main-plugin/mcp_config.json"
 test -f "$TMP_ROOT/main-plugin/rules/AGENTS.md"
 test -x "$TMP_ROOT/main-plugin/mcp/finder-reveal-server.py"
+test -x "$TMP_ROOT/main-plugin/bin/agy-path-index"
 test -f "$TMP_ROOT/main-plugin/mcp/card.html"
 test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/bin/agy-icon"
+test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/bin/agy-path-index"
 test -f "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp_config.json"
 test -f "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/rules/AGENTS.md"
 test -x "$PARAGRAVITY_PROFILES_DIR/withcfg/home/.gemini/config/plugins/antigravity-icon-kit/mcp/finder-reveal-server.py"
@@ -274,14 +280,16 @@ test ! -e "$PARAGRAVITY_PROFILES_DIR/nocfg/home/.gemini"
 test -f "$TMP_ROOT/via-symlink/plugin.json"
 test -f "$TMP_ROOT/via-symlink/mcp_config.json"
 
-echo "[14/14] Testing zero-dependency Finder Reveal MCP App server..."
-/usr/bin/python3 - "$ROOT_DIR/mcp_config.json" "$TMP_ROOT/main-plugin/mcp/finder-reveal-server.py" "$ROOT_DIR/README.md" << 'PY'
+echo "[14/16] Testing zero-dependency Finder Reveal MCP App server..."
+/usr/bin/python3 - "$ROOT_DIR/mcp_config.json" "$TMP_ROOT/main-plugin/mcp/finder-reveal-server.py" "$ROOT_DIR/README.md" "$ROOT_DIR/plugin.json" << 'PY'
 import json, subprocess, sys
 
 cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+manifest = json.load(open(sys.argv[4], encoding="utf-8"))
 srv = cfg["mcpServers"]["finder-reveal"]
 assert srv["command"] == "/usr/bin/python3"
 assert "${PLUGIN_ROOT}/mcp/finder-reveal-server.py" in srv["args"]
+assert srv["tools"]["show_file_card"]["eager"] is True
 
 proc = subprocess.Popen(
     ["/usr/bin/python3", sys.argv[2]],
@@ -297,24 +305,88 @@ reqs = [
     {"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}},
     {"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {"uri": "ui://finder-reveal/card.html"}},
     {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "show_file_card", "arguments": {"paths": [sys.argv[3]], "title": "Smoke Test"}}},
+    {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "quick_look", "arguments": {"path": "/nonexistent-smoke-path"}}},
 ]
 stdout, stderr = proc.communicate("\n".join(json.dumps(r) for r in reqs) + "\n", timeout=10)
 assert proc.returncode == 0, f"server exited {proc.returncode}: {stderr}"
 replies = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-assert len(replies) == 5, f"expected 5 replies, got {len(replies)}"
+assert len(replies) == 6, f"expected 6 replies, got {len(replies)}"
+assert replies[0]["result"]["serverInfo"]["version"] == manifest["version"]
 tools = {t["name"]: t for t in replies[1]["result"]["tools"]}
 assert tools["show_file_card"]["_meta"]["ui"]["resourceUri"] == "ui://finder-reveal/card.html"
 assert tools["reveal_in_finder"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["open_file"]["_meta"]["ui"]["visibility"] == ["app"]
 assert tools["copy_path"]["_meta"]["ui"]["visibility"] == ["app"]
+assert tools["copy_all_paths"]["_meta"]["ui"]["visibility"] == ["app"]
+assert tools["quick_look"]["_meta"]["ui"]["visibility"] == ["app"]
 res_item = replies[2]["result"]["resources"][0]
 assert res_item["mimeType"] == "text/html;profile=mcp-app"
 html_text = replies[3]["result"]["contents"][0]["text"]
 assert "<!doctype html>" in html_text.lower() and len(html_text) > 1000
+assert "copy_all_paths" in html_text and "quick_look" in html_text
 sc = replies[4]["result"]["structuredContent"]
 assert sc["title"] == "Smoke Test"
 assert len(sc["files"]) == 1 and sc["files"][0]["exists"] is True and sc["files"][0]["name"] == "README.md"
+assert replies[5]["result"]["isError"] is True
 print("Finder Reveal MCP server smoke test passed")
 PY
 
-echo "ALL 14 SMOKE TESTS PASSED"
+echo "[15/16] Testing zero-upload Finder Quick Action and send-path..."
+SVC_DIR="$TMP_ROOT/Services"
+"$CLI" install-quick-action --services-dir "$SVC_DIR"
+WF="$SVC_DIR/发送路径索引到 Antigravity.workflow"
+test -f "$WF/Contents/Info.plist"
+test -f "$WF/Contents/document.wflow"
+/usr/bin/plutil -lint "$WF/Contents/Info.plist"
+/usr/bin/plutil -lint "$WF/Contents/document.wflow"
+
+BIG_FILE="$TMP_ROOT/sample_20mb_video.mp4"
+/usr/bin/python3 -c "import sys; fh = open(sys.argv[1], 'wb'); fh.truncate(20 * 1024 * 1024); fh.close()" "$BIG_FILE"
+OUT_SINGLE="$("$CLI" send-path --print-only "$BIG_FILE")"
+printf '%s\n' "$OUT_SINGLE" | /usr/bin/grep -q "\[本地文件索引\] .*sample_20mb_video\.mp4 (20\.0 MB)"
+OUT_MULTI="$("$CLI" send-path --print-only "$BIG_FILE" "$TMP_ROOT")"
+printf '%s\n' "$OUT_MULTI" | /usr/bin/grep -q "(文件夹)"
+OUT_PLAIN="$("$CLI" send-path --print-only --plain "$BIG_FILE")"
+test "$OUT_PLAIN" = "$BIG_FILE"
+
+"$CLI" uninstall-quick-action --services-dir "$SVC_DIR"
+test ! -d "$WF"
+echo "Finder Quick Action & send-path smoke test passed"
+
+echo "[16/16] Testing agy-icon update against a local git remote..."
+BARE_REMOTE="$TMP_ROOT/remote.git"
+UPD_SRC="$TMP_ROOT/upd-src"
+UPD_CLONE="$TMP_ROOT/upd-clone"
+UPD_PLUGIN="$TMP_ROOT/upd-plugin"
+UPD_SVC="$TMP_ROOT/upd-services"
+git init --bare --quiet "$BARE_REMOTE"
+/bin/mkdir -p "$UPD_SRC"
+for item in plugin.json mcp_config.json README.md README.zh-CN.md LICENSE assets skills rules mcp bin src; do
+  /usr/bin/ditto "$ROOT_DIR/$item" "$UPD_SRC/$item"
+done
+git -C "$UPD_SRC" init --quiet -b main
+git -C "$UPD_SRC" config user.name "Smoke"
+git -C "$UPD_SRC" config user.email "smoke@example.com"
+git -C "$UPD_SRC" add -A
+git -C "$UPD_SRC" commit --quiet -m "initial"
+git -C "$UPD_SRC" remote add origin "$BARE_REMOTE"
+git -C "$UPD_SRC" push --quiet -u origin main
+git clone --quiet "$BARE_REMOTE" "$UPD_CLONE"
+
+# Push one new commit to bare remote and verify --check + update fast-forward
+printf '\n# smoke update marker\n' >> "$UPD_SRC/README.md"
+git -C "$UPD_SRC" add README.md
+git -C "$UPD_SRC" commit --quiet -m "bump"
+git -C "$UPD_SRC" push --quiet origin main
+
+CHECK_OUT="$("$UPD_CLONE/bin/agy-icon" update --check --repo-dir "$UPD_CLONE")"
+printf '%s\n' "$CHECK_OUT" | /usr/bin/grep -q "update available (1 commit(s) behind"
+"$UPD_CLONE/bin/agy-icon" install-quick-action --services-dir "$UPD_SVC" >/dev/null
+"$UPD_CLONE/bin/agy-icon" update --repo-dir "$UPD_CLONE" --plugin-dir "$UPD_PLUGIN" --profiles-dir "$PARAGRAVITY_PROFILES_DIR" --services-dir "$UPD_SVC"
+/usr/bin/grep -q "smoke update marker" "$UPD_CLONE/README.md"
+test -f "$UPD_PLUGIN/plugin.json"
+test -f "$UPD_PLUGIN/mcp/card.html"
+test -d "$UPD_SVC/发送路径索引到 Antigravity.workflow"
+echo "agy-icon update smoke test passed"
+
+echo "ALL 16 SMOKE TESTS PASSED"

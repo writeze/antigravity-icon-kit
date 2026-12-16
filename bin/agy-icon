@@ -59,8 +59,22 @@ Usage:
       Install the plugin into the main account (~/.gemini/config/plugins, real home even when run
       inside a profile) and copy it into every ParaGravity profile.
 
+  agy-icon install-quick-action [--services-dir <dir>] [--name <label>] [--plain]
+      Install a macOS Finder Quick Action (~/Library/Services/) that pastes a zero-upload local
+      file path index (for 20MB+ files or folders) directly into Antigravity's prompt box.
+
+  agy-icon uninstall-quick-action [--services-dir <dir>] [--name <label>]
+      Remove the installed macOS Finder Quick Action workflow.
+
+  agy-icon send-path [--plain] [--copy-only] [--print-only] <path> [path2 ...]
+      Format local file/folder paths as a zero-upload index and paste into Antigravity's prompt box.
+
+  agy-icon update [--check] [--no-plugin] [--no-quick-action]
+      Pull the latest antigravity-icon-kit from GitHub, sync the plugin across the main account
+      and every ParaGravity profile, and refresh the Finder Quick Action if installed.
+
   agy-icon doctor
-      Check macOS environment, clang, Antigravity.app, ParaGravity, and unmanaged launchers.
+      Check macOS environment, clang, python3, Antigravity.app, ParaGravity, plugin & Quick Action status.
 
 Environment overrides (mainly for tests):
   PARAGRAVITY_PROFILES_DIR  profiles root (default ~/.antigravity-profiles)
@@ -1260,7 +1274,7 @@ copy_plugin_to() {
     /bin/rm -rf "${plugin_dir:?}/$item"
     /usr/bin/ditto "$ROOT_DIR/$item" "$plugin_dir/$item"
   done
-  /bin/chmod 755 "$plugin_dir/bin/agy-icon" "$plugin_dir/mcp/finder-reveal-server.py"
+  /bin/chmod 755 "$plugin_dir/bin/agy-icon" "$plugin_dir/bin/agy-path-index" "$plugin_dir/mcp/finder-reveal-server.py"
 }
 
 # Copy the plugin into one ParaGravity profile home, if that profile already has Antigravity config.
@@ -1271,6 +1285,306 @@ plugin_into_profile() {
   [[ "$dest" -ef "$ROOT_DIR" ]] && return 0
   copy_plugin_to "$dest"
   echo "  + profile: $dest"
+}
+
+cmd_install_quick_action() {
+  local rh
+  rh="$(real_home)"
+  local services_dir="$rh/Library/Services"
+  local label="发送路径索引到 Antigravity"
+  local plain_mode=0
+  local refresh_pbs=1
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --services-dir) services_dir="${2:-}"; refresh_pbs=0; shift 2 ;;
+      --name)         label="${2:-}"; shift 2 ;;
+      --plain)        plain_mode=1; shift 1 ;;
+      --no-refresh)   refresh_pbs=0; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [[ -z "$label" || "$label" == *"/"* ]]; then
+    echo "Invalid Quick Action name: $label" >&2
+    exit 2
+  fi
+
+  local workflow_dir="$services_dir/${label}.workflow"
+  local plugin_helper="$rh/.gemini/config/plugins/antigravity-icon-kit/bin/agy-path-index"
+  local repo_helper="$ROOT_DIR/bin/agy-path-index"
+
+  /bin/mkdir -p "$workflow_dir/Contents"
+  /usr/bin/python3 - "$workflow_dir" "$label" "$plugin_helper" "$repo_helper" "$plain_mode" << 'PY'
+import os
+import plistlib
+import shlex
+import sys
+import uuid
+
+workflow_dir, label, plugin_helper, repo_helper, plain_mode = sys.argv[1:6]
+extra_flag = " --plain" if plain_mode == "1" else ""
+
+cmd_string = (
+    f'HELPER={shlex.quote(plugin_helper)}\n'
+    f'[ -f "$HELPER" ] || HELPER={shlex.quote(repo_helper)}\n'
+    f'exec /usr/bin/python3 "$HELPER"{extra_flag} "$@"\n'
+)
+
+info_plist = {
+    "NSServices": [
+        {
+            "NSBackgroundColorName": "background",
+            "NSIconName": "NSActionTemplate",
+            "NSMenuItem": {"default": label},
+            "NSMessage": "runWorkflowAsService",
+            "NSSendFileTypes": ["public.item"],
+        }
+    ]
+}
+
+action_uuid = str(uuid.uuid4()).upper()
+input_uuid = str(uuid.uuid4()).upper()
+output_uuid = str(uuid.uuid4()).upper()
+
+doc_wflow = {
+    "AMApplicationBuild": "534",
+    "AMApplicationVersion": "2.10",
+    "AMDocumentVersion": "2",
+    "actions": [
+        {
+            "action": {
+                "AMAccepts": {
+                    "Container": "List",
+                    "Optional": True,
+                    "Types": ["com.apple.cocoa.string"],
+                },
+                "AMActionVersion": "2.0.3",
+                "AMApplication": ["Automator"],
+                "AMParameterProperties": {
+                    "COMMAND_STRING": {},
+                    "CheckedForUserDefaultShell": {},
+                    "inputMethod": {},
+                    "shell": {},
+                    "source": {},
+                },
+                "AMProvides": {
+                    "Container": "List",
+                    "Types": ["com.apple.cocoa.string"],
+                },
+                "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action",
+                "ActionName": "Run Shell Script",
+                "ActionParameters": {
+                    "COMMAND_STRING": cmd_string,
+                    "CheckedForUserDefaultShell": True,
+                    "inputMethod": 1,
+                    "shell": "/bin/zsh",
+                    "source": "",
+                },
+                "BundleIdentifier": "com.apple.RunShellScript",
+                "CFBundleVersion": "2.0.3",
+                "CanShowSelectedItemsWhenRun": False,
+                "CanShowWhenRun": True,
+                "Category": ["AMCategoryUtilities"],
+                "Class Name": "RunShellScriptAction",
+                "InputUUID": input_uuid,
+                "Keywords": ["Shell", "Script", "Command", "Run", "Unix"],
+                "OutputUUID": output_uuid,
+                "UUID": action_uuid,
+                "UnlocalizedApplications": ["Automator"],
+                "arguments": {
+                    "0": {"default value": 0, "name": "inputMethod", "required": "0", "type": "0", "uuid": "0"},
+                    "1": {"default value": False, "name": "CheckedForUserDefaultShell", "required": "0", "type": "0", "uuid": "1"},
+                    "2": {"default value": "", "name": "source", "required": "0", "type": "0", "uuid": "2"},
+                    "3": {"default value": "", "name": "COMMAND_STRING", "required": "0", "type": "0", "uuid": "3"},
+                    "4": {"default value": "/bin/sh", "name": "shell", "required": "0", "type": "0", "uuid": "4"},
+                },
+                "conversionLabel": 0,
+                "isViewVisible": 1,
+                "location": "309.000000:305.000000",
+                "nibPath": "/System/Library/Automator/Run Shell Script.action/Contents/Resources/Base.lproj/main.nib",
+            },
+            "isViewVisible": 1,
+        }
+    ],
+    "connectors": {},
+    "workflowMetaData": {
+        "applicationBundleIDsByPath": {},
+        "applicationPaths": [],
+        "inputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+        "outputTypeIdentifier": "com.apple.Automator.nothing",
+        "presentationMode": 15,
+        "processesInput": False,
+        "serviceInputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+        "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+        "serviceProcessesInput": False,
+        "systemImageName": "NSActionTemplate",
+        "useAutomaticInputType": False,
+        "workflowTypeIdentifier": "com.apple.Automator.servicesMenu",
+    },
+}
+
+with open(os.path.join(workflow_dir, "Contents", "Info.plist"), "wb") as fh:
+    plistlib.dump(info_plist, fh, fmt=plistlib.FMT_XML)
+with open(os.path.join(workflow_dir, "Contents", "document.wflow"), "wb") as fh:
+    plistlib.dump(doc_wflow, fh, fmt=plistlib.FMT_XML)
+PY
+
+  if [[ "$refresh_pbs" -eq 1 && -x "/System/Library/CoreServices/pbs" ]]; then
+    /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+  fi
+  echo "Installed macOS Finder Quick Action: $workflow_dir"
+  echo "Use in Finder: Right-click any file/folder -> Quick Actions -> $label"
+  echo "Optional shortcut: System Settings -> Keyboard -> Keyboard Shortcuts -> Services -> Files and Folders -> $label"
+}
+
+cmd_uninstall_quick_action() {
+  local rh
+  rh="$(real_home)"
+  local services_dir="$rh/Library/Services"
+  local label="发送路径索引到 Antigravity"
+  local refresh_pbs=1
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --services-dir) services_dir="${2:-}"; refresh_pbs=0; shift 2 ;;
+      --name)         label="${2:-}"; shift 2 ;;
+      --no-refresh)   refresh_pbs=0; shift 1 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  local workflow_dir="$services_dir/${label}.workflow"
+  if [[ -d "$workflow_dir" ]]; then
+    /bin/rm -rf "$workflow_dir"
+    if [[ "$refresh_pbs" -eq 1 && -x "/System/Library/CoreServices/pbs" ]]; then
+      /System/Library/CoreServices/pbs -update >/dev/null 2>&1 || true
+    fi
+    echo "Removed macOS Finder Quick Action: $workflow_dir"
+  else
+    echo "Quick Action not found: $workflow_dir"
+  fi
+}
+
+cmd_send_path() {
+  exec /usr/bin/python3 "$ROOT_DIR/bin/agy-path-index" "$@"
+}
+
+read_plugin_version() {
+  local manifest="$1"
+  [[ -f "$manifest" ]] || return 1
+  /usr/bin/python3 - "$manifest" << 'PY' 2>/dev/null || true
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    v = data.get("version", "")
+    if isinstance(v, str) and v.strip():
+        print(v.strip())
+except Exception:
+    pass
+PY
+}
+
+cmd_update() {
+  local rh
+  rh="$(real_home)"
+  local repo_dir=""
+  local check_only=0
+  local with_plugin=1
+  local with_quick_action=1
+  local plugin_dir_opt=""
+  local profiles_dir_opt=""
+  local services_dir_opt=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --check)            check_only=1; shift 1 ;;
+      --repo-dir)         repo_dir="${2:-}"; shift 2 ;;
+      --no-plugin)        with_plugin=0; shift 1 ;;
+      --no-quick-action)  with_quick_action=0; shift 1 ;;
+      --plugin-dir)       plugin_dir_opt="${2:-}"; shift 2 ;;
+      --profiles-dir)     profiles_dir_opt="${2:-}"; shift 2 ;;
+      --services-dir)     services_dir_opt="${2:-}"; shift 2 ;;
+      *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+  done
+
+  if [[ -z "$repo_dir" ]]; then
+    if [[ -d "$ROOT_DIR/.git" ]]; then
+      repo_dir="$ROOT_DIR"
+    elif [[ -d "$rh/.local/share/antigravity-icon-kit/.git" ]]; then
+      repo_dir="$rh/.local/share/antigravity-icon-kit"
+    else
+      echo "Error: no git checkout found for agy-icon." >&2
+      echo "Re-run the installer to upgrade:" >&2
+      echo "  curl -fsSL https://raw.githubusercontent.com/writeze/antigravity-icon-kit/main/install.sh | bash -s -- --all" >&2
+      exit 1
+    fi
+  fi
+
+  if [[ ! -d "$repo_dir/.git" ]]; then
+    echo "Error: not a git repository: $repo_dir" >&2
+    exit 1
+  fi
+
+  local before_ver
+  before_ver="$(read_plugin_version "$repo_dir/plugin.json")"
+  before_ver="${before_ver:-unknown}"
+
+  if [[ "$check_only" -eq 1 ]]; then
+    git -C "$repo_dir" fetch --quiet origin
+    local local_sha upstream_ref remote_sha behind
+    local_sha="$(git -C "$repo_dir" rev-parse --short HEAD)"
+    upstream_ref="$(git -C "$repo_dir" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo origin/main)"
+    remote_sha="$(git -C "$repo_dir" rev-parse --short "$upstream_ref")"
+    behind="$(git -C "$repo_dir" rev-list --count "HEAD..$upstream_ref")"
+    echo "Repo:    $repo_dir"
+    echo "Version: v$before_ver ($local_sha)"
+    if [[ "$behind" -gt 0 ]]; then
+      echo "Status:  update available ($behind commit(s) behind $upstream_ref at $remote_sha)"
+      echo "Run:     agy-icon update"
+    else
+      echo "Status:  up to date ($upstream_ref at $remote_sha)"
+    fi
+    return 0
+  fi
+
+  if [[ -n "$(git -C "$repo_dir" status --porcelain)" ]]; then
+    echo "Error: working tree at $repo_dir has uncommitted changes; aborting update." >&2
+    echo "Commit or stash your changes first, or pass --check to inspect remote status." >&2
+    exit 1
+  fi
+
+  echo "Updating antigravity-icon-kit in $repo_dir (currently v$before_ver)..."
+  git -C "$repo_dir" pull --ff-only
+
+  /bin/chmod 755 "$repo_dir/bin/agy-icon" "$repo_dir/bin/agy-path-index" "$repo_dir/mcp/finder-reveal-server.py" 2>/dev/null || true
+
+  local after_ver
+  after_ver="$(read_plugin_version "$repo_dir/plugin.json")"
+  after_ver="${after_ver:-unknown}"
+  echo "Code updated to v$after_ver."
+
+  if [[ "$with_plugin" -eq 1 ]]; then
+    local plugin_args=()
+    [[ -n "$plugin_dir_opt" ]] && plugin_args+=(--plugin-dir "$plugin_dir_opt")
+    [[ -n "$profiles_dir_opt" ]] && plugin_args+=(--profiles-dir "$profiles_dir_opt")
+    if [[ ${#plugin_args[@]} -gt 0 ]]; then
+      "$repo_dir/bin/agy-icon" install-plugin "${plugin_args[@]}"
+    else
+      "$repo_dir/bin/agy-icon" install-plugin
+    fi
+  fi
+
+  local services_dir="${services_dir_opt:-$rh/Library/Services}"
+  local default_wf="$services_dir/发送路径索引到 Antigravity.workflow"
+  if [[ "$with_quick_action" -eq 1 && -d "$default_wf" ]]; then
+    if [[ -n "$services_dir_opt" ]]; then
+      "$repo_dir/bin/agy-icon" install-quick-action --services-dir "$services_dir"
+    else
+      "$repo_dir/bin/agy-icon" install-quick-action
+    fi
+  fi
 }
 
 cmd_install_plugin() {
@@ -1524,6 +1838,11 @@ cmd_doctor() {
   else
     echo "clang:       MISSING (run: xcode-select --install)"
   fi
+  if [[ -x "/usr/bin/python3" ]]; then
+    echo "python3:     $(/usr/bin/python3 --version 2>/dev/null || echo /usr/bin/python3)"
+  else
+    echo "python3:     MISSING (/usr/bin/python3 required for MCP App & Quick Action)"
+  fi
   if [[ -d "$host_app" ]]; then
     local ver
     ver="$(/usr/bin/defaults read "$host_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo unknown)"
@@ -1541,6 +1860,49 @@ cmd_doctor() {
   else
     echo "agy-icon:    not on $rh/.local/bin (run install.sh to install for every account)"
   fi
+
+  local main_plugin="$rh/.gemini/config/plugins/antigravity-icon-kit"
+  local repo_ver="" main_ver=""
+  repo_ver="$(read_plugin_version "$ROOT_DIR/plugin.json")"
+  if [[ -f "$main_plugin/plugin.json" ]]; then
+    main_ver="$(read_plugin_version "$main_plugin/plugin.json")"
+    local mcp_state="MCP missing"
+    if [[ -x "$main_plugin/mcp/finder-reveal-server.py" && -f "$main_plugin/mcp/card.html" ]]; then
+      mcp_state="Finder Reveal MCP OK"
+    fi
+    local sync_hint=""
+    if [[ -n "$repo_ver" && -n "$main_ver" && "$repo_ver" != "$main_ver" ]]; then
+      sync_hint=" (repo is v$repo_ver -> run: agy-icon install-plugin)"
+    fi
+    echo "Plugin:      $main_plugin (v${main_ver:-unknown}, $mcp_state)$sync_hint"
+  else
+    echo "Plugin:      not installed (run: agy-icon install-plugin)"
+  fi
+
+  local prof_home prof_plugin prof_ver prof_name
+  while IFS= read -r prof_home; do
+    [[ -n "$prof_home" && -d "$prof_home/.gemini/config" ]] || continue
+    prof_name="$(basename "$(dirname "$prof_home")")"
+    prof_plugin="$prof_home/.gemini/config/plugins/antigravity-icon-kit"
+    if [[ -f "$prof_plugin/plugin.json" ]]; then
+      prof_ver="$(read_plugin_version "$prof_plugin/plugin.json")"
+      if [[ -n "$main_ver" && "$prof_ver" != "$main_ver" ]]; then
+        echo "  Profile:   $prof_name -> v${prof_ver:-unknown} (out of sync with v$main_ver; run: agy-icon install-plugin)"
+      else
+        echo "  Profile:   $prof_name -> v${prof_ver:-unknown} (in sync)"
+      fi
+    else
+      echo "  Profile:   $prof_name -> plugin not installed (run: agy-icon install-plugin)"
+    fi
+  done < <(list_profile_homes)
+
+  local qa_dir="$rh/Library/Services/发送路径索引到 Antigravity.workflow"
+  if [[ -d "$qa_dir" ]]; then
+    echo "QuickAction: installed ($qa_dir)"
+  else
+    echo "QuickAction: not installed (optional; run: agy-icon install-quick-action)"
+  fi
+
   if [[ "$HOME" != "$rh" ]]; then
     echo "Note:        running inside an isolated profile (HOME=$HOME)."
     echo "             install.sh and install-plugin still install to $rh and copy into every profile."
@@ -1572,8 +1934,12 @@ main() {
     flush-cache)    cmd_flush_cache "$@" ;;
     link-shared)    cmd_link_shared "$@" ;;
     reset)          cmd_reset "$@" ;;
-    install-plugin) cmd_install_plugin "$@" ;;
-    doctor)         cmd_doctor ;;
+    install-plugin)         cmd_install_plugin "$@" ;;
+    install-quick-action)   cmd_install_quick_action "$@" ;;
+    uninstall-quick-action) cmd_uninstall_quick_action "$@" ;;
+    send-path)              cmd_send_path "$@" ;;
+    update)                 cmd_update "$@" ;;
+    doctor)                 cmd_doctor ;;
     presets)        cmd_presets ;;
     *)
       echo "Unknown command: $cmd" >&2

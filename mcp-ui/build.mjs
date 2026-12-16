@@ -95,6 +95,13 @@ const html = `<!doctype html>
       white-space: nowrap;
     }
 
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
     .hint {
       font-size: 11px;
       color: var(--text-muted);
@@ -225,6 +232,7 @@ const html = `<!doctype html>
     .btn-secondary:hover { background: var(--bg-hover); }
     .btn-ghost { background: transparent; color: var(--text-sub); }
     .btn-ghost:hover { color: var(--text-main); background: var(--bg-hover); }
+    .btn-xs { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 6px; }
 
     .ico { width: 13px; height: 13px; flex-shrink: 0; }
 

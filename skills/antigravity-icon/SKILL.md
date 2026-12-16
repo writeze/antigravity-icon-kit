@@ -1,6 +1,6 @@
 ---
 name: antigravity-icon
-description: Create, adopt, badge, recolor, list, and sync update-proof custom macOS app icons for Google Antigravity (both single-instance and ParaGravity multi-profile setups) with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, add a profile badge, fix an icon that reverted after an app update, or manage distinct colored launchers for multiple Antigravity accounts.
+description: Create, adopt, badge, recolor, list, sync, and update custom macOS app icons, ParaGravity multi-account launchers, inline Finder Reveal file cards, and the zero-upload macOS Finder Quick Action for Google Antigravity with zero background daemons. Use when the user wants to change the Antigravity Dock/Finder icon color, add a profile badge, fix an icon that reverted after an app update, manage distinct colored launchers for multiple accounts, install or remove the zero-upload Finder Quick Action for large files, show local files in Finder, or upgrade the antigravity-icon-kit plugin.
 ---
 
 # Antigravity Icon Kit (macOS)
@@ -70,6 +70,21 @@ When you run inside an isolated ParaGravity profile, `$HOME` is the profile fold
      "<plugin-root>/bin/agy-icon" apply --color "#1C1F26" --target "/Applications/Antigravity.app"
      "<plugin-root>/bin/agy-icon" reset "/Applications/Antigravity.app"
      ```
+   - Install or remove the zero-upload macOS Finder Quick Action (pastes `[本地文件索引]` into Antigravity's prompt box for 20MB+ files or folders without uploading bytes):
+     ```bash
+     "<plugin-root>/bin/agy-icon" install-quick-action
+     "<plugin-root>/bin/agy-icon" send-path /path/to/large-video.mp4
+     "<plugin-root>/bin/agy-icon" uninstall-quick-action
+     ```
+   - Check for or install plugin & CLI updates across the main account and all ParaGravity profiles:
+     ```bash
+     "<plugin-root>/bin/agy-icon" update --check
+     "<plugin-root>/bin/agy-icon" update
+     ```
+
+## Built-in Finder Reveal File Cards
+
+This plugin also ships the `finder-reveal` MCP App (`show_file_card`). When delivering exported videos, images, archives, PDFs, or folders to the user, call `show_file_card` with the local paths so they can double-click to reveal in Finder, preview via Quick Look, open with the default app, or copy single/all paths (including `[本地文件索引]` format).
 
 4. **Verify and inform the user**
    - Verify code signature validity with `codesign --verify -v <target_app>`.

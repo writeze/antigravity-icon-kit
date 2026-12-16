@@ -16,6 +16,8 @@ let currentState = {
 
 const rowStatus = new Map();
 const statusTimers = new Map();
+let headerStatus = null;
+let headerStatusTimer = null;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -49,6 +51,59 @@ function setRowStatus(filePath, text, tone = 'ok', autoClearMs = 2600) {
   }
 }
 
+function setHeaderStatus(text, tone = 'ok', autoClearMs = 2600) {
+  if (headerStatusTimer) {
+    clearTimeout(headerStatusTimer);
+    headerStatusTimer = null;
+  }
+  headerStatus = { text, tone };
+  render();
+  if (autoClearMs > 0) {
+    headerStatusTimer = setTimeout(() => {
+      headerStatus = null;
+      headerStatusTimer = null;
+      render();
+    }, autoClearMs);
+  }
+}
+
+async function runBulkCopy(mode, files) {
+  const paths = files.map((f) => f.path).filter(Boolean);
+  if (paths.length === 0) return;
+  setHeaderStatus(mode === 'index' ? '正在复制索引...' : '正在复制全部路径...', 'info', 0);
+  try {
+    const res = await app.callServerTool({
+      name: 'copy_all_paths',
+      arguments: { paths, mode },
+    });
+    const payload = res?.structuredContent || {};
+    if (res?.isError || payload.ok === false) {
+      const msg =
+        payload.error ||
+        res?.content?.find((c) => c.type === 'text')?.text ||
+        '复制失败';
+      setHeaderStatus(msg, 'error', 3600);
+      return;
+    }
+    setHeaderStatus(
+      payload.message || (mode === 'index' ? '已复制路径索引' : '已复制全部路径'),
+      'ok',
+    );
+  } catch (err) {
+    if (mode === 'plain' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(paths.join('\n'));
+        setHeaderStatus(`已复制 ${paths.length} 条路径`, 'ok');
+        return;
+      } catch {
+        // ignore fallback failure
+      }
+    }
+    const msg = err instanceof Error ? err.message : '调用失败';
+    setHeaderStatus(msg, 'error', 3600);
+  }
+}
+
 async function runAction(action, file) {
   const filePath = file.path;
   if (!filePath) return;
@@ -56,9 +111,11 @@ async function runAction(action, file) {
   const busyLabel =
     action === 'reveal_in_finder'
       ? '正在打开访达...'
-      : action === 'open_file'
-        ? '正在打开...'
-        : '正在复制...';
+      : action === 'quick_look'
+        ? '正在打开预览...'
+        : action === 'open_file'
+          ? '正在打开...'
+          : '正在复制...';
   setRowStatus(filePath, busyLabel, 'info', 0);
 
   try {
@@ -79,6 +136,8 @@ async function runAction(action, file) {
 
     if (action === 'reveal_in_finder') {
       setRowStatus(filePath, payload.message || '已在访达中定位', 'ok');
+    } else if (action === 'quick_look') {
+      setRowStatus(filePath, payload.message || '已打开快速查看', 'ok');
     } else if (action === 'open_file') {
       setRowStatus(filePath, '已用默认应用打开', 'ok');
     } else if (action === 'copy_path') {
@@ -142,6 +201,11 @@ function render() {
       if (file.shortDir) metaParts.push(file.shortDir);
       const metaText = metaParts.join(' · ');
 
+      const previewBtnHtml =
+        file.exists && !file.isDirectory
+          ? `<button type="button" class="btn btn-secondary" data-action="quick_look" data-idx="${idx}" title="使用 macOS 快速查看预览">预览</button>`
+          : '';
+
       const openBtnHtml =
         file.exists && file.openAllowed && !file.isDirectory
           ? `<button type="button" class="btn btn-secondary" data-action="open_file" data-idx="${idx}" title="用系统默认应用打开">打开</button>`
@@ -166,6 +230,7 @@ function render() {
               </svg>
               <span>访达</span>
             </button>
+            ${previewBtnHtml}
             ${openBtnHtml}
             <button type="button" class="btn btn-ghost" data-action="copy_path" data-idx="${idx}" title="复制完整路径">复制路径</button>
           </div>
@@ -174,6 +239,21 @@ function render() {
     })
     .join('');
 
+  const headerStatusHtml = headerStatus
+    ? `<span class="status status-${escapeHtml(headerStatus.tone)}">${escapeHtml(headerStatus.text)}</span>`
+    : '';
+
+  const bulkActionsHtml =
+    files.length > 1
+      ? `
+        <div class="header-actions">
+          ${headerStatusHtml}
+          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="plain" title="复制卡片中全部绝对路径">复制全部</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-bulk-copy="index" title="以 [本地文件索引] 格式复制全部路径（0 B 上传）">复制索引</button>
+        </div>
+      `
+      : `<div class="header-actions">${headerStatusHtml}<span class="hint">双击条目直达访达</span></div>`;
+
   root.innerHTML = `
     <div class="card">
       <div class="header">
@@ -181,11 +261,19 @@ function render() {
           <span class="title">${escapeHtml(currentState.title)}</span>
           ${currentState.note ? `<span class="note">${escapeHtml(currentState.note)}</span>` : ''}
         </div>
-        <span class="hint">双击条目直达访达</span>
+        ${bulkActionsHtml}
       </div>
       <div class="list">${rowsHtml}</div>
     </div>
   `;
+
+  root.querySelectorAll('button[data-bulk-copy]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const mode = btn.getAttribute('data-bulk-copy') || 'plain';
+      runBulkCopy(mode, files);
+    });
+  });
 
   root.querySelectorAll('button[data-action]').forEach((btn) => {
     btn.addEventListener('click', (event) => {

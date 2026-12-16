@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-16
+
+### Added
+- **Zero-Upload macOS Finder Quick Action** (`agy-icon install-quick-action` / `uninstall-quick-action`, powered by `bin/agy-path-index` + `~/Library/Services/发送路径索引到 Antigravity.workflow`): right-click any 20MB+ file or folder in Finder (or bind a macOS Services shortcut) to copy its `[本地文件索引] /path/to/file (size)` reference (0 bytes read/uploaded), activate the frontmost running Antigravity window (including ParaGravity profile windows), and paste directly into the prompt text box.
+- CLI helper `agy-icon send-path [--plain] [--copy-only] [--print-only] <paths...>` for Terminal or automation workflows.
+- **Finder Reveal MCP App upgrades** (`mcp/finder-reveal-server.py`, `mcp-ui/src/main.js`, `mcp/card.html`):
+  - Added macOS Quick Look preview button (`quick_look`, non-blocking `/usr/bin/qlmanage -p`) for existing files.
+  - Added multi-file header batch actions **Copy All** (`plain`) and **Copy Index** (`[本地文件索引]` format) via `copy_all_paths`.
+  - Dynamically reports `plugin.json` version in MCP `serverInfo.version`.
+- **One-command plugin & CLI self-updater** (`agy-icon update [--check] [--no-plugin] [--no-quick-action]`): safely fast-forwards the git checkout, re-syncs the Antigravity plugin across the main account and every ParaGravity profile, and refreshes the Finder Quick Action if installed.
+- **Expanded `agy-icon doctor` diagnostics**: now reports `/usr/bin/python3`, main plugin version & Finder Reveal MCP readiness, per-profile plugin version sync status, and Finder Quick Action installation state.
+- `install.sh` now supports `--quick-action` and `--all` (`--plugin --quick-action`) and sets executable permissions on `bin/agy-path-index` and `mcp/finder-reveal-server.py`.
+- Updated `rules/AGENTS.md`, `skills/antigravity-icon/SKILL.md`, and `AGENT_SETUP.md` to cover Finder Reveal cards, zero-upload `[本地文件索引]` references, Quick Action installation, and `agy-icon update`.
+- Expanded smoke test suite to 16 end-to-end checks (`tests/test-smoke.sh`), including Python `py_compile`, MCP `copy_all_paths` & `quick_look` protocol verification, Finder Quick Action `plutil -lint` & 20 MiB zero-upload formatting, and local bare-repo `agy-icon update` testing.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

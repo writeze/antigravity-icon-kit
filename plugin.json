@@ -1,15 +1,15 @@
 {
   "name": "antigravity-icon-kit",
   "displayName": "Antigravity Icon Kit (macOS)",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "ze",
   "homepage": "https://github.com/writeze/antigravity-icon-kit",
   "repository": "https://github.com/writeze/antigravity-icon-kit",
-  "description": "macOS-only custom icons, MultiClaude-style multi-account launchers, and inline Finder-reveal file cards for Google Antigravity — zero background daemons, auto-distributed across all profiles.",
+  "description": "macOS-only custom icons, MultiClaude-style multi-account launchers, inline Finder-reveal file cards, and a zero-upload Finder Quick Action that pastes local file path indexes directly into Antigravity's prompt box — zero background daemons.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
+    "Install the macOS Finder Quick Action so I can send 20MB+ file path indexes directly into Antigravity's prompt box without uploading",
     "Set up a second isolated Antigravity account launcher on my Mac with an aurora gradient and WORK badge",
-    "Change my Antigravity macOS icon to midnight blue and keep it after updates",
     "Show a Finder-reveal card for the latest exported files in this workspace"
   ]
 }
